@@ -1,45 +1,84 @@
-# Orbit
+# ![Orbit](assets/readme-banner.jpg)
 
-Orbit is a free, self-hosted project for one person to use their own computers, phones and tablets. Its native streaming clients are forks of Moonlight Qt, Moonlight Android and Moonlight iOS. The host installer verifies an official Sunshine release. Orbit also maintains an experimental Linux Sunshine fork for headless displays and PipeWire capture. Orbit is independent of the Sunshine and Moonlight teams. [Sunshine](https://github.com/SunshineStream/Sunshine) · [Moonlight](https://moonlight-stream.org/)
+**Stream your computer to a laptop, phone or tablet over your own network.** Orbit installs a verified Sunshine host and builds on forks of Moonlight Qt, Android and iOS. Orbit adds a file browser, cross-device text clipboard, local tools for AI assistants and temporary guest access. Every feature is free. You run the host and decide which devices can connect.
 
-**Start with two of your devices.** One runs Sunshine to stream its desktop. A client discovers it on the same LAN or connects to its private address. The host owner approves the client's PIN. You can use Orbit's client or an installed Moonlight client. For access from another network, connect the devices through a private VPN you administer. Orbit uses direct connections and has no account service, billing system, subscription tiers, or relay.
+[![Source checks](https://github.com/Daniel-Rousskikh/orbit-selfhost/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Daniel-Rousskikh/orbit-selfhost/actions/workflows/checks.yml) · [Quick start](#quick-start) · [Capabilities and test coverage](CAPABILITIES.md) · [Contributor guide](CONTRIBUTING.md) · [AI assistant guide](AGENTS.md)
 
-[Guest sharing](GUESTS.md) · [Capability inventory](CAPABILITIES.md) · [AI assistant entry point](AGENTS.md) · [Contributor guide](CONTRIBUTING.md)
+## Quick start
 
-## Install and pair
+You need two devices on the same LAN or a private VPN you administer. The **host** is the computer whose screen you want to see. The **client** can be another computer, an Android device, an iPhone or an iPad. Orbit connects directly, without an Orbit account, relay or router port forwarding.
 
-1. Get Python 3.9 or newer on the **host**. Unpack this source or clone a copy you trust. Open a terminal in its root and run `python3 orbit.py install-host` (`py -3 orbit.py install-host` on Windows). It verifies the package length and SHA-256 against `packaging/host/upstream.json`. On macOS it also checks the bundle signature, signing team and Gatekeeper assessment. The installer writes to `.orbit-install/` inside the checkout by default. Use `--dest PATH` to choose a separate directory.
-2. On **macOS or Linux**, run `python3 orbit.py host`. For a custom install location, add `--sunshine PATH` pointing to the `.app`, AppImage or Sunshine executable. Choose a password for the local admin user `orbit`. Open `https://localhost:47990` on the host. The local web interface presents the host's own certificate. Orbit's new profile restricts admin access to the host, requires streaming encryption and disables UPnP. macOS will ask for Screen Recording and Accessibility permissions for capture and input. On Linux, capture and input depend on the graphics session, drivers and OS device permissions. [Sunshine documentation](https://docs.lizardbyte.dev/projects/sunshine/latest/)
-3. On **Windows**, open the verified MSI. The upstream installer handles the Windows service and prompts for system changes. On first launch, set an admin password locally. In Sunshine's Network settings, restrict Web UI access to localhost, turn UPnP off, and require LAN and WAN encryption before pairing. The Windows service uses its own configuration.
-4. On the **client**, open Orbit, select the host from the Computers screen or enter its LAN/VPN address manually. On the host's local web page, approve the request that matches the client and enter its displayed PIN. Select **Desktop** on the client. Review or revoke paired devices in Sunshine. The source guides cover [desktop](clients/moonlight/README.md), [Android](clients/android/README.md) and [iPhone/iPad](clients/ios/README.md).
+**1. Get the source on the host.** Install Python 3.9 or newer, then clone the project. You can also download and unpack the repository ZIP and open a terminal in its directory.
 
-The macOS/Linux personal host runs in the foreground. Ctrl-C stops it. Its admin credentials, keys, pairings, apps and logs live in `~/.local/share/orbit-host` by default. Set `--state` to an empty, private directory to create another profile. Existing Orbit account credentials and former subscription grants are never needed. Keep personal state outside source you give to friends.
+```sh
+git clone https://github.com/Daniel-Rousskikh/orbit-selfhost.git
+cd orbit-selfhost
+```
 
-## Browse your files and exchange text
+**2. Install and start Sunshine.** Follow the instructions for the host's operating system.
 
-Open **Files & Clipboard** from the Orbit computer screen on desktop, Android, iPhone or iPad. It works while the streaming host is idle. On a Mac or Linux computer, enable Orbit Personal and choose exactly which folders each device may browse. The setup guide walks through creating a credential per device, binding to your LAN or VPN interface and revoking a credential. [Personal device setup](personal/README.md)
+**macOS or Linux**
 
-Select one of your enrolled computers and open an approved folder. Orbit requests names, sizes and types. A 20 GiB video stays on that computer until you select it. Choose a file to open or save a verified copy. Interrupted downloads can resume against the same file version. The apps show progress and report unreachable devices or failed transfers.
+```sh
+python3 orbit.py install-host
+python3 orbit.py host
+```
 
-For copy and paste, enroll both clients on the same Personal endpoint with the clipboard grant. Tap **Send clipboard** in one app, then **Copy on this device** in the other. These actions transfer up to 64 KiB of plain text in either direction. The mailbox lives in host memory and clears when the service stops. File copying uses the browser. For a guest, create a separate read-only file or folder invitation. Rich text and image clipboard exchange are unavailable.
+Choose a password for the local admin user `orbit`. Open `https://localhost:47990` **on the host**. Sunshine presents its own certificate. Orbit’s host profile restricts administration to localhost, requires encrypted streams and disables UPnP. On macOS, allow Screen Recording for capture and Accessibility for input. Linux capture and input depend on your graphics session, drivers and device permissions.
 
-Orbit has three independent approvals. Sunshine PIN pairing lets one of your clients stream the desktop. An Orbit Personal device credential grants access to selected folders and/or the text mailbox. Workspace uses local OS or SSH permissions with separate grants for shell, files, audio, and MCP. Install the source independently for each owner. Give collaborators the source archive and keep device credentials private.
+**Windows**
 
-## Invite a guest
+```powershell
+py -3 orbit.py install-host
+```
 
-Run `python3 scripts/guest_menu.py` on macOS or Linux, or open **Guest Sharing.command** in the local Mac install. Verify the guest device certificate, choose **Share my desktop for viewing** or **Share one file or folder for reading**, and review the host prompt. Each grant has its own invitation, time limit and stop control. Desktop viewing disables guest input and audio. File access permits verified downloads of the selected scope. Both work on a reachable LAN or private VPN. [Guest setup and approvals](GUESTS.md)
+Open the verified MSI at the printed path to install the Sunshine service. Open `https://localhost:47990` on the host and set an admin password. **Before pairing**, restrict Web UI access to localhost, disable UPnP and require encryption on both LAN and WAN in Sunshine's Network settings.
 
-## Use the workspace tools
+**3. Pair your client.** Open Orbit or an existing Moonlight client. Select the host under **Computers**, or add its LAN/VPN address. Enter the PIN displayed by that client in the host's local Sunshine page, then select **Desktop** on the client. You can revoke the pairing in Sunshine. To build an Orbit client with the extra features below, use the guide for your device. [Desktop](clients/moonlight/README.md) · [Android](clients/android/README.md) · [iPhone and iPad](clients/ios/README.md)
 
-With Node.js 22.13 or newer, run `python3 orbit.py workspace init`, then `python3 orbit.py workspace devices`. Terminal access, scoped file transfers, per-device audio, Smart Mute, speaker handoff and optional local MCP are available without a plan. Workspace uses local commands or an SSH connection you configure. Streaming approval and workspace grants are independent. The workspace guide includes the permission commands, audio hardware requirements and stdio MCP setup. [Workspace guide](clients/workspace/README.md)
+<details>
+<summary>What the installer verifies and where it stores data</summary>
 
-## Develop a fork
+The installer checks the upstream package size and SHA-256 against the [pinned release manifest](packaging/host/upstream.json). On macOS it also checks the app signature, signing team and Gatekeeper assessment. The default install directory is `.orbit-install/`. Choose another with `install-host --dest PATH` and pass the installed app or executable to `host --sunshine PATH` on macOS or Linux.
 
-| Component | Build and test |
+The macOS/Linux host runs in the foreground until you press Ctrl-C. Its credentials, keys, pairings and logs live in `~/.local/share/orbit-host`. Use `host --state PATH` with an empty, private directory for a second profile. Windows uses the upstream service configuration. Keep personal state and setup codes out of anything you share.
+
+</details>
+
+## Files and clipboard
+
+In the Orbit app, open **Files & Clipboard** from the computer screen. Enroll each of your devices with its own credential from an Orbit Personal host on macOS or Linux. You choose which folders it can read and whether it can use the text clipboard. Both features work with the stream closed. [Set up a Personal host and enroll a device](personal/README.md)
+
+| In the app | What happens |
 | --- | --- |
-| Desktop client | Moonlight Qt with Orbit's computer browser, stream controls and timing diagnostics. [Desktop build](clients/moonlight/README.md) |
-| Android client | Non-root Moonlight Android fork with manual pairing and LAN discovery. [Android build](clients/android/README.md) |
-| iPhone and iPad | Moonlight iOS fork with a separate app identity. Installing on a device requires your own signing setup. [iOS build](clients/ios/README.md) |
-| Linux host | Pinned Sunshine source plus the optional Orbit headless X11 and PipeWire changes. [Linux host fork](platform/linux/README.md) |
+| Browse an approved folder | You see names, types and sizes. A folder containing a 20 GiB video costs one directory listing. The video stays on its host until you select it. |
+| Open or save a file | The app shows transfer progress, checks the finished file’s SHA-256 and reports connection errors. Select an interrupted transfer again to resume if the source version still matches. |
+| Send text to another device | Choose **Send clipboard** on one device and **Copy on this device** on the other. Both use the same Personal host. The mailbox holds up to 64 KiB of plain text in memory and clears when the service stops. Mobile apps read your clipboard only when you ask. |
 
-This repository is the source distribution. It includes Orbit's build scripts and patches. Developers fetch pinned upstream sources and build the components they use. Orbit-owned contributions are licensed under GPL-3.0-only. Upstream components retain their own copyright and license notices. [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Contributing and release checks](CONTRIBUTING.md)
+## Share with a guest
+
+On macOS or Linux, run `python3 scripts/guest_menu.py`. On a Mac you can also open **Guest Sharing.command**. Confirm the guest device’s certificate fingerprint through a channel where you recognize each other. The host shows what will be shared and asks you to approve it. [Guest walkthrough](GUESTS.md)
+
+| Approval | What the guest can do |
+| --- | --- |
+| **View my desktop** | Watch live video. The host disables guest audio and input. Close private windows and hide notifications before approving. |
+| **Read one file or folder** | Download the selected file, or browse and download from the selected folder. The guest can keep downloaded copies. |
+
+Each approval creates an invitation for that guest device. Choose 1–60 minutes, or accept the 10-minute default. Press Enter in the corresponding host terminal to end just that grant. If a guest needs both, approve each separately. Neither invitation grants clipboard, terminal or AI tool access.
+
+## Workspace and AI assistants
+
+With Node.js 22.13 or newer, initialize Workspace and list your computers from the project root.
+
+```sh
+python3 orbit.py workspace init
+python3 orbit.py workspace devices
+```
+
+Workspace uses local commands or an SSH connection you configure. Grant files, terminal, audio or display access per computer. For a local MCP assistant, enable the stdio adapter, grant `agent` on the intended computer and start with `tools/list`, then `orbit_computers`. The inventory covers named commands and jobs, Smart Mute, speaker handoff, and virtual and external displays. [Workspace setup](clients/workspace/README.md) · [Capability and permission inventory](CAPABILITIES.md) · [Assistant entry point](AGENTS.md)
+
+## Build and contribute
+
+This repository distributes source, build scripts and patches against pinned upstream revisions. Friends can clone it, run their own hosts with their own keys, and contribute through pull requests. The contribution guide includes local test commands and a record of what ran on a Mac, Android emulator, and iPhone and iPad simulators. Live video, audio and input across two physical devices still need hardware testing. [Contributing and test results](CONTRIBUTING.md) · [Report a security issue privately](SECURITY.md)
+
+Orbit is independent of the Sunshine and Moonlight teams. The installer uses an official Sunshine release. For developers working on headless X11 and PipeWire capture, Orbit also maintains an experimental Linux host patch set. Original Orbit contributions use GPL-3.0-only. Upstream projects retain their copyrights and license notices. [Sunshine](https://github.com/SunshineStream/Sunshine) · [Moonlight](https://moonlight-stream.org/) · [Linux host fork](platform/linux/README.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
