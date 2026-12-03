@@ -1,4 +1,4 @@
-"""Run personal and guest Sunshine instances without a coordination service."""
+"""Run a personal Sunshine host without a coordination service."""
 # SPDX-License-Identifier: GPL-3.0-only
 import contextlib
 import fcntl
@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import secrets
 import select
-import shutil
 import signal
 import stat
 import socket
@@ -63,7 +62,7 @@ def write_atomic(path, data):
             Path(temp.name).unlink(missing_ok=True)
 
 
-def prepare(root, guest, password_prompt=getpass.getpass):
+def prepare(root, password_prompt=getpass.getpass):
     # Reserve config delimiters in path values so a directory name cannot change the policy.
     if any(c in str(root) for c in '\r\n#[]'):
         raise ValueError('Choose a host directory without configuration delimiters.')
@@ -73,12 +72,12 @@ def prepare(root, guest, password_prompt=getpass.getpass):
             raise ValueError('Choose an empty directory or an existing Orbit host profile.')
         with marker.open('x') as owner:
             owner.write('Orbit local host profile v1\n')
-    if not guest and not (root / '.gitignore').exists():
+    if not (root / '.gitignore').exists():
         write_atomic(root / '.gitignore', '*\n')
     creds = root / 'admin.json'
     if not creds.exists():
         if not sys.stdin.isatty() and password_prompt is getpass.getpass:
-            raise ValueError('Run the first host setup or a guest share in an interactive terminal.')
+            raise ValueError('Run the first host setup in an interactive terminal.')
         password = password_prompt('Choose a local Sunshine admin password (12+ characters): ')
         if len(password) < 12:
             raise ValueError('Use at least 12 characters for the admin password.')
@@ -89,15 +88,15 @@ def prepare(root, guest, password_prompt=getpass.getpass):
         digest = hashlib.sha256((password + salt).encode()).digest()[::-1].hex().upper()
         write_atomic(creds, json.dumps({'username': 'orbit', 'salt': salt, 'password': digest}))
     apps = root / 'apps.json'
-    if guest or not apps.exists():
+    if not apps.exists():
         write_atomic(apps, json.dumps({'env': {}, 'apps': [{'name': 'Desktop'}]}))
-    settings = {'port': 57989 if guest else 47989, 'sunshine_name': 'Orbit Guest' if guest else 'Orbit',
+    settings = {'port': 47989, 'sunshine_name': 'Orbit',
                 'origin_web_ui_allowed': 'pc', 'upnp': 'disabled', 'system_tray': 'disabled',
                 'lan_encryption_mode': 2, 'wan_encryption_mode': 2, 'install_steam_audio_drivers': 'disabled',
                 'file_apps': apps, 'file_state': root / 'pairings.json', 'credentials_file': creds,
                 'pkey': root / 'host.key', 'cert': root / 'host.crt', 'log_path': root / 'sunshine.log'}
     config = root / 'sunshine.conf'
-    if guest or not config.exists():
+    if not config.exists():
         write_atomic(config, ''.join(f'{key} = {value}\n' for key, value in settings.items()))
     return config
 
@@ -122,7 +121,7 @@ def session_lock(directory, filename):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ValueError('Another Orbit session is using this host profile or guest port.')
+            raise ValueError('Another Orbit session is using this host profile.')
         yield
 
 
@@ -208,10 +207,6 @@ def stop_engine(pid):
     signal_engine(pid, signal.SIGKILL)
 
 
-def expired(start, seconds):
-    return seconds is not None and max(time.monotonic() - start[0], time.time() - start[1]) >= seconds
-
-
 # Start in an empty, private working directory with an independent process group.
 # The executable may run only after its watchdog exists. If the launcher dies
 # during startup, closing the final write end of the gate releases this child.
@@ -222,7 +217,7 @@ sys.exit(1)
 '''
 
 
-def watch(pid, gate, lifeline, start, seconds, owner_pid, guest_root):
+def watch(pid, gate, lifeline):
     stopped = False
 
     def stop(_signum, _frame):
@@ -236,17 +231,15 @@ def watch(pid, gate, lifeline, start, seconds, owner_pid, guest_root):
         if not select.select([lifeline], [], [], 0)[0]:
             os.write(gate, b'1')
         os.close(gate)
-        while not stopped and not expired(start, seconds):
+        while not stopped:
             if select.select([lifeline], [], [], 0.1)[0]:
                 break
     finally:
         stop_engine(pid)
-        if guest_root is not None and os.getppid() != owner_pid:
-            shutil.rmtree(guest_root, ignore_errors=True)
 
 
-def supervise(engine, config, root, owner_pipe=None, seconds=None, *, endpoint=None, guest=False):
-    start = (time.monotonic(), time.time())
+def supervise(engine, config, root, owner_pipe=None, *, endpoint=None):
+    start = time.monotonic()
     gate_r, gate_w = os.pipe()
     life_r, life_w = os.pipe()
     child = None
@@ -264,13 +257,12 @@ def supervise(engine, config, root, owner_pipe=None, seconds=None, *, endpoint=N
                                       str(gate_r), engine, config], pass_fds=(gate_r,),
                                      env=isolated_environment(root), cwd=root, start_new_session=True,
                                      stdin=subprocess.DEVNULL, stdout=log, stderr=log)
-        owner_pid = os.getpid()
         watchdog = os.fork()
         if watchdog == 0:
             os.close(life_w)
             os.close(gate_r)
             try:
-                watch(child.pid, gate_w, life_r, start, seconds, owner_pid, root if guest else None)
+                watch(child.pid, gate_w, life_r)
             except BaseException:
                 os._exit(1)
             os._exit(0)
@@ -278,15 +270,13 @@ def supervise(engine, config, root, owner_pipe=None, seconds=None, *, endpoint=N
         os.close(gate_w); gate_w = None
         os.close(life_r); life_r = None
         ready = endpoint is None
-        while not stopped and not expired(start, seconds):
+        while not stopped:
             if owner_pipe is not None and select.select([owner_pipe], [], [], 0)[0]:
                 break
             if os.waitpid(watchdog, os.WNOHANG)[0]:
                 watchdog = None
-                if not expired(start, seconds):
-                    report_failure(root, 'Host watchdog stopped. Closing the streaming session.')
-                    return 1
-                break
+                report_failure(root, 'Host watchdog stopped. Closing the streaming session.')
+                return 1
             status = child.poll()
             if status is not None:
                 if status or not ready:
@@ -296,7 +286,7 @@ def supervise(engine, config, root, owner_pipe=None, seconds=None, *, endpoint=N
                 if is_ready(endpoint):
                     print_ready(endpoint, root)
                     ready = True
-                elif time.monotonic() - start[0] > 30:
+                elif time.monotonic() - start > 30:
                     report_failure(root, 'Could not verify this host’s administration endpoint. Check ports and the host log.')
                     return 1
             time.sleep(0.1)
@@ -323,22 +313,8 @@ def supervise(engine, config, root, owner_pipe=None, seconds=None, *, endpoint=N
 
 def run_host(args):
     engine = resolve_engine(args.sunshine)
-    guest = args.command == 'share'
-    if guest and not 1 <= args.minutes <= 240:
-        raise ValueError('Choose a guest session duration from 1 to 240 minutes.')
     os.umask(0o077)
-    with contextlib.ExitStack() as stack:
-        if guest:
-            locks = private_directory(Path.home() / '.local/share/orbit-host-locks')
-            stack.enter_context(session_lock(locks, 'guest-57989.lock'))
-            print(f'This shares your current desktop, including keyboard and mouse control, for up to '
-                  f'{args.minutes} minutes from host launch. Ending the stream cannot undo actions taken on the desktop.',
-                  flush=True)
-            path = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='orbit-guest-')))
-        else:
-            path = args.state
-        root = private_directory(path)
-        stack.enter_context(session_lock(root, 'session.lock'))
-        config = prepare(root, guest)
-        return supervise(engine, config, root, seconds=60 * args.minutes if guest else None,
-                         endpoint=admin_endpoint(config, root), guest=guest)
+    root = private_directory(args.state)
+    with session_lock(root, 'session.lock'):
+        config = prepare(root)
+        return supervise(engine, config, root, endpoint=admin_endpoint(config, root))

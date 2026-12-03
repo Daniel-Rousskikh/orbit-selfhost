@@ -66,3 +66,14 @@ admin.json
 pairings.json
 sunshine.conf
 workspace.json
+transfers.json
+.orbit-transfer-*
+OrbitTransfers/
+.orbit-personal/
+.orbit-profile/
+**/orbitlocal.org/Orbit.ini
+**/Orbit Local/Orbit.ini
+**/cache/boxart/
+**/personal/devices.json
+**/personal/devices.lock
+**/personal/downloads/

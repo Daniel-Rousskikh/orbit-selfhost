@@ -1,0 +1,65 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 5a6a01c..ef7f6bd 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -86,6 +86,10 @@
+         <!-- Samsung DeX support requires explicit placement of android:resizeableActivity="true"
+              in each activity even though it is implied by targeting API 24+ -->
+ 
++        <activity android:name=".personal.PersonalActivity" android:label="Files and clipboard" android:exported="false"
++            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
++        <provider android:name=".personal.PersonalFilesProvider" android:authorities="${applicationId}.personal-files"
++            android:exported="false" android:grantUriPermissions="true" />
+         <activity
+             android:name=".PcView"
+             android:exported="true"
+diff --git a/app/src/main/java/com/limelight/PcView.java b/app/src/main/java/com/limelight/PcView.java
+index 4ec6094..c43979b 100644
+--- a/app/src/main/java/com/limelight/PcView.java
++++ b/app/src/main/java/com/limelight/PcView.java
+@@ -140,6 +140,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
+         ImageButton settingsButton = findViewById(R.id.settingsButton);
+         ImageButton addComputerButton = findViewById(R.id.manuallyAddPc);
+         ImageButton helpButton = findViewById(R.id.helpButton);
++        findViewById(R.id.personalTools).setOnClickListener(v ->
++                startActivity(new Intent(this, com.limelight.personal.PersonalActivity.class)));
+ 
+         settingsButton.setOnClickListener(new OnClickListener() {
+             @Override
+diff --git a/app/src/main/res/drawable/ic_personal_tools.xml b/app/src/main/res/drawable/ic_personal_tools.xml
+new file mode 100644
+index 0000000..7528e58
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_personal_tools.xml
+@@ -0,0 +1,3 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="32dp" android:height="32dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#ffffffff" android:pathData="M2,6a2,2 0,0 1,2 -2h5l2,2h9a2,2 0,0 1,2 2v10a2,2 0,0 1,-2 2H4a2,2 0,0 1,-2 -2zM4,9v9h16V9z"/>
++</vector>
+diff --git a/app/src/main/res/layout-land/activity_pc_view.xml b/app/src/main/res/layout-land/activity_pc_view.xml
+index f745fe0..aded614 100644
+--- a/app/src/main/res/layout-land/activity_pc_view.xml
++++ b/app/src/main/res/layout-land/activity_pc_view.xml
+@@ -81,4 +81,9 @@
+         android:src="@drawable/ic_add"
+         style="?android:attr/borderlessButtonStyle"/>
+ 
++    <ImageButton android:id="@+id/personalTools" android:layout_width="58dp" android:layout_height="54dp"
++        android:layout_below="@id/manuallyAddPc" android:layout_alignParentStart="true"
++        android:contentDescription="Files and clipboard" android:src="@drawable/ic_personal_tools"
++        style="?android:attr/borderlessButtonStyle"/>
++
+ </RelativeLayout>
+diff --git a/app/src/main/res/layout/activity_pc_view.xml b/app/src/main/res/layout/activity_pc_view.xml
+index 62b2b40..ac3e300 100644
+--- a/app/src/main/res/layout/activity_pc_view.xml
++++ b/app/src/main/res/layout/activity_pc_view.xml
+@@ -86,4 +86,9 @@
+         android:preferKeepClear="true"
+         style="?android:attr/borderlessButtonStyle"/>
+ 
++    <ImageButton android:id="@+id/personalTools" android:layout_width="58dp" android:layout_height="54dp"
++        android:layout_toEndOf="@id/helpButton" android:layout_alignParentTop="true"
++        android:contentDescription="Files and clipboard" android:src="@drawable/ic_personal_tools"
++        style="?android:attr/borderlessButtonStyle"/>
++
+ </RelativeLayout>

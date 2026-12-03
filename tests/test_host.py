@@ -46,7 +46,7 @@ class Sessions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             password = 'temporary-test-password'
-            cfg = host_session.prepare(root, False, lambda _: password)
+            cfg = host_session.prepare(root, lambda _: password)
             content = cfg.read_text()
             for setting in ('origin_web_ui_allowed = pc', 'upnp = disabled', 'lan_encryption_mode = 2',
                             'wan_encryption_mode = 2', 'port = 47989'):
@@ -54,7 +54,7 @@ class Sessions(unittest.TestCase):
             self.assertNotIn(password, (root / 'admin.json').read_text())
             self.assertEqual((root / 'admin.json').stat().st_mode & 0o777, 0o600)
             cfg.write_text(content + 'encoder = videotoolbox\n')
-            host_session.prepare(root, False, lambda _: self.fail('Repeated password request'))
+            host_session.prepare(root, lambda _: self.fail('Repeated password request'))
             self.assertIn('encoder = videotoolbox', cfg.read_text())
 
     def test_existing_unrelated_directory_is_preserved(self):
@@ -62,7 +62,7 @@ class Sessions(unittest.TestCase):
             root = Path(d)
             (root / 'apps.json').write_text('existing')
             with self.assertRaises(ValueError):
-                host_session.prepare(root, False, lambda _: self.fail('Password requested'))
+                host_session.prepare(root, lambda _: self.fail('Password requested'))
             self.assertEqual((root / 'apps.json').read_text(), 'existing')
             root.chmod(0o755)
             with self.assertRaises(ValueError):
@@ -87,15 +87,15 @@ class Sessions(unittest.TestCase):
                     host_session.resolve_engine(None)
                 self.assertEqual(host_session.resolve_engine(Path(sys.executable)), Path(sys.executable).resolve())
 
-    def test_same_guest_lock_cannot_be_taken_twice(self):
+    def test_same_profile_lock_cannot_be_taken_twice(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            with host_session.session_lock(root, 'guest.lock'):
+            with host_session.session_lock(root, 'session.lock'):
                 with self.assertRaisesRegex(ValueError, 'Another Orbit session'):
-                    with host_session.session_lock(root, 'guest.lock'):
-                        self.fail('second share acquired owner lock')
-            with host_session.session_lock(root, 'guest.lock'):
-                self.assertEqual((root / 'guest.lock').stat().st_mode & 0o777, 0o600)
+                    with host_session.session_lock(root, 'session.lock'):
+                        self.fail('second host acquired profile lock')
+            with host_session.session_lock(root, 'session.lock'):
+                self.assertEqual((root / 'session.lock').stat().st_mode & 0o777, 0o600)
 
     @unittest.skipUnless(shutil.which('openssl'), 'OpenSSL is needed to generate disposable test certificates')
     def test_local_readiness_requires_our_profile_certificate_and_actual_port(self):
@@ -129,10 +129,10 @@ class Sessions(unittest.TestCase):
                 thread.join(5)
                 self.assertFalse(thread.is_alive())
 
-    def test_guest_expiry_and_controller_loss_stop_host(self):
+    def test_controller_loss_stops_host(self):
         # Test a loopback listener in a descendant of the engine, so killing only
         # the wrapper fails this test. The target fixtures have no desktop access.
-        for reason in ('owner-closed','expired','watchdog-lost','launcher-lost'):
+        for reason in ('owner-closed','watchdog-lost','launcher-lost'):
             with self.subTest(reason=reason), tempfile.TemporaryDirectory() as td:
                 root = Path(td)
                 listener = ('import socket,time; from pathlib import Path; s=socket.socket(); '
@@ -149,9 +149,9 @@ def record():
     if pid: (root/'watchdog.pid').write_text(str(pid))
     return pid
 h.os.fork = record
-sys.exit(h.supervise(sys.executable, root/'host.py', root, 0, float(sys.argv[2]), guest=True))
+sys.exit(h.supervise(sys.executable, root/'host.py', root, 0))
 """
-                child = subprocess.Popen([sys.executable, '-c', harness, td, '1' if reason == 'expired' else '20'],
+                child = subprocess.Popen([sys.executable, '-c', harness, td],
                                          stdin=subprocess.PIPE,stderr=subprocess.PIPE)
                 engine_pid = None
                 try:
@@ -169,7 +169,7 @@ sys.exit(h.supervise(sys.executable, root/'host.py', root, 0, float(sys.argv[2])
                     elif reason == 'launcher-lost':
                         child.kill()
                     status = child.wait(timeout=5)
-                    if reason in ('owner-closed','expired'):
+                    if reason == 'owner-closed':
                         self.assertEqual(status,0, child.stderr.read())
                     else:
                         self.assertNotEqual(status,0)
@@ -182,9 +182,7 @@ sys.exit(h.supervise(sys.executable, root/'host.py', root, 0, float(sys.argv[2])
                         time.sleep(.05)
                     with self.assertRaises(OSError):
                         socket.create_connection(address,.2)
-                    if reason == 'launcher-lost':
-                        while root.exists() and time.monotonic()<until: time.sleep(.05)
-                        self.assertFalse(root.exists(), 'watchdog should remove orphaned guest credentials')
+                    self.assertTrue(root.exists(), 'owner profile should survive a host restart')
                 finally:
                     child.stdin.close(); child.stderr.close()
                     if child.poll() is None: child.kill(); child.wait(timeout=3)

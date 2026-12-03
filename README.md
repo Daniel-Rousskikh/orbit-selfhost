@@ -1,8 +1,10 @@
 # Orbit
 
-Orbit is a free, self-hosted remote desktop project for computers you control. Its native streaming clients are forks of Moonlight Qt, Moonlight Android and Moonlight iOS. The host installer verifies an official Sunshine release. Orbit also maintains an experimental Linux Sunshine fork for headless displays and PipeWire capture. Orbit is independent of the Sunshine and Moonlight teams. [Sunshine](https://github.com/SunshineStream/Sunshine) · [Moonlight](https://moonlight-stream.org/)
+Orbit is a free, self-hosted project for one person to use their own computers, phones and tablets. Its native streaming clients are forks of Moonlight Qt, Moonlight Android and Moonlight iOS. The host installer verifies an official Sunshine release. Orbit also maintains an experimental Linux Sunshine fork for headless displays and PipeWire capture. Orbit is independent of the Sunshine and Moonlight teams. [Sunshine](https://github.com/SunshineStream/Sunshine) · [Moonlight](https://moonlight-stream.org/)
 
-**Start with two devices.** The host shares its desktop. A client discovers it on the same LAN or connects to its private address. The host owner approves the client's PIN. You can use Orbit's client or an installed Moonlight client. For access from another network, connect the devices through a private VPN you administer. Orbit uses direct connections and has no account service, billing system, subscription tiers, or relay.
+**Start with two of your devices.** One runs Sunshine to stream its desktop. A client discovers it on the same LAN or connects to its private address. The host owner approves the client's PIN. You can use Orbit's client or an installed Moonlight client. For access from another network, connect the devices through a private VPN you administer. Orbit uses direct connections and has no account service, billing system, subscription tiers, or relay.
+
+[Capability inventory](CAPABILITIES.md) · [AI assistant entry point](AGENTS.md) · [Contributor guide](CONTRIBUTING.md)
 
 ## Install and pair
 
@@ -13,11 +15,15 @@ Orbit is a free, self-hosted remote desktop project for computers you control. I
 
 The macOS/Linux personal host runs in the foreground. Ctrl-C stops it. Its admin credentials, keys, pairings, apps and logs live in `~/.local/share/orbit-host` by default. Set `--state` to an empty, private directory to create another profile. Existing Orbit account credentials and former subscription grants are never needed. Keep personal state outside source you give to friends.
 
-## Give a friend temporary access
+## Browse your files and exchange text
 
-On a macOS or Linux host, run `python3 orbit.py share --minutes 15`. The guest connects to `HOST:57989`. Approve their PIN at `https://localhost:57990` using the separate admin password you chose at startup. The guest controls your **current desktop**, including whatever your logged-in user can open. Ending the stream leaves any changes they made on the computer in place. Use a separate OS login when you need a separate workspace. A private network path between the devices is still required.
+Open **Files & Clipboard** from the Orbit computer screen on desktop, Android, iPhone or iPad. It works while the streaming host is idle. On a Mac or Linux computer, enable Orbit Personal and choose exactly which folders each device may browse. The setup guide walks through creating a credential per device, binding to your LAN or VPN interface and revoking a credential. [Personal device setup](personal/README.md)
 
-The guest host uses a fresh certificate, a separate pairing list and a desktop-only app list. The supervisor stops that instance when the time expires, you press Ctrl-C, or the foreground process exits. Its temporary profile is removed on cleanup. The personal host and its existing pairings use a different port. To join another temporary session on the same address, remove the expired guest host from the client's saved computers and add it again. On Windows, Sunshine's paired-device administration provides manual revocation. The timed guest launcher currently supports macOS and Linux.
+Select one of your enrolled computers and open an approved folder. Orbit requests names, sizes and types. A 20 GiB video stays on that computer until you select it. Choose a file to open or save a verified copy. Interrupted downloads can resume against the same file version. The apps show progress and report unreachable devices or failed transfers.
+
+For copy and paste, enroll both clients on the same Personal endpoint with the clipboard grant. Tap **Send clipboard** in one app, then **Copy on this device** in the other. These actions transfer up to 64 KiB of plain text in either direction. The mailbox lives in host memory and clears when the service stops. File copying uses the browser. Public file or folder links, rich text and image clipboard exchange are unavailable in this release.
+
+Orbit has three independent approvals. Sunshine PIN pairing lets one of your clients stream the desktop. An Orbit Personal device credential grants access to selected folders and/or the text mailbox. Workspace uses local OS or SSH permissions with separate grants for shell, files, audio, and MCP. Install the source independently for each owner. Give collaborators the source archive and keep device credentials private.
 
 ## Use the workspace tools
 

@@ -16,4 +16,17 @@ for item in slots["images"]:
     subprocess.run(["sips", "-z", str(pixels), str(pixels), str(master),
                     "--out", str(icons / item["filename"])], stdout=subprocess.DEVNULL, check=True)
 manifest.write_text(json.dumps(slots, indent=2) + "\n")
+
+# Keep the feature and its simulator tests readable outside the generated Xcode project.
+client = ROOT / "clients/ios"
+files = {path: source / "Limelight/ViewControllers" / path.name
+         for path in (client / "personal").glob("*.swift")}
+files[client / "tests/OrbitFlowTests.swift"] = source / "OrbitFlowTests.swift"
+files[client / "tests/OrbitFlow.xcscheme"] = source / "Moonlight.xcodeproj/xcshareddata/xcschemes/OrbitFlow.xcscheme"
+for overlay, target in files.items():
+    if target.is_symlink() or (target.exists() and target.read_bytes() != overlay.read_bytes()):
+        raise SystemExit(f"Preserve your existing {target} before applying this overlay.")
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(overlay.read_bytes())
 print(f"Prepared the iPhone/iPad client in {source}")

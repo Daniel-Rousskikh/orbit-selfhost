@@ -15,6 +15,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: python3 -m unittest discover -s tests
+      - run: python3 -m unittest discover -s personal/tests
       - run: npm ci --ignore-scripts
         working-directory: clients/workspace
       - run: npm test

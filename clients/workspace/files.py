@@ -3,10 +3,36 @@ import os,sys,json,base64,hashlib,stat
 MAX_SIZE=1024**4
 CHUNK=1024**2
 
+def identity(info):
+    return {'dev': str(info.st_dev), 'ino': str(info.st_ino)}
+
+
+def open_approved_root(root, expected=None):
+    """Return an owned directory FD only after verifying the entire absolute path and identity."""
+    if not os.path.isabs(root):
+        raise ValueError('Choose an absolute root')
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open('/', flags)
+    try:
+        for component in root.split('/'):
+            if not component:
+                continue
+            if component in ('.', '..'):
+                raise ValueError('Invalid root')
+            child = os.open(component, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        if expected is not None and identity(os.fstat(fd)) != expected:
+            raise ValueError('Approved root changed; approve it again')
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def main():
  r=json.load(sys.stdin);root=r['root'];parts=r.get('path','').split('/')
  if not os.path.isabs(root) or any(p in ('.','..') for p in parts) or r.get('path','').startswith('/') or '\x00' in r.get('path',''):raise ValueError('Invalid path')
- def identity(s):return {'dev':str(s.st_dev),'ino':str(s.st_ino)}
  def fingerprint(s):return dict(identity(s),size=s.st_size,mtime=str(s.st_mtime_ns),ctime=str(s.st_ctime_ns))
  def regular(s):
   if not stat.S_ISREG(s.st_mode) or s.st_size>MAX_SIZE:raise ValueError('Choose a regular file up to 1 TiB')
@@ -20,16 +46,8 @@ def main():
    if not data:raise ValueError('File changed while hashing')
    h.update(data);left-=len(data)
   return h.hexdigest()
- fd=os.open('/',os.O_RDONLY|os.O_DIRECTORY)
+ fd=open_approved_root(root,r.get('rootIdentity'))
  try:
-  # Walk from a fixed root so a replaced ancestor cannot redirect a grant.
-  for component in root.split('/'):
-   if not component:continue
-   if component in ('.','..'):raise ValueError('Invalid root')
-   child=os.open(component,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd)
-   os.close(fd);fd=child
-  if r.get('rootIdentity') and identity(os.fstat(fd))!=r['rootIdentity']:
-   raise ValueError('Approved root changed; approve it again')
   parts=[p for p in parts if p]
   for part in parts[:-1]:
    child=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd);os.close(fd);fd=child
@@ -102,12 +120,13 @@ def main():
   else:raise ValueError('Unknown operation')
  finally:os.close(fd)
 
-try:main()
-except ValueError as error:print(json.dumps({'error':str(error)}))
-except FileExistsError:print(json.dumps({'error':'A file already exists at the destination'}))
-except FileNotFoundError:print(json.dumps({'error':'The file or folder is no longer available'}))
-except PermissionError:print(json.dumps({'error':'This computer cannot access the selected file or folder'}))
-except OSError as error:
- import errno
- message={errno.ELOOP:'Symbolic links are not allowed',errno.ENOSPC:'The destination is out of storage',errno.EDQUOT:'The destination storage quota is full',errno.EXDEV:'This destination does not support atomic file publication'}.get(error.errno,'The file operation could not be completed on this computer')
- print(json.dumps({'error':message}))
+if __name__ == '__main__':
+    try:main()
+    except ValueError as error:print(json.dumps({'error':str(error)}))
+    except FileExistsError:print(json.dumps({'error':'A file already exists at the destination'}))
+    except FileNotFoundError:print(json.dumps({'error':'The file or folder is no longer available'}))
+    except PermissionError:print(json.dumps({'error':'This computer cannot access the selected file or folder'}))
+    except OSError as error:
+     import errno
+     message={errno.ELOOP:'Symbolic links are not allowed',errno.ENOSPC:'The destination is out of storage',errno.EDQUOT:'The destination storage quota is full',errno.EXDEV:'This destination does not support atomic file publication'}.get(error.errno,'The file operation could not be completed on this computer')
+     print(json.dumps({'error':message}))
