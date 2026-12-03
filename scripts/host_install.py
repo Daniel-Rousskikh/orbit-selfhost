@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
-import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -30,6 +30,8 @@ def verify_file(path, entry):
         raise ValueError('Unexpected Sunshine file or size.')
     digest = hashlib.sha256()
     with path.open('rb') as stream:
+        if os.name == 'posix' and os.fstat(stream.fileno()).st_mode & 0o022:
+            raise ValueError('Choose a Sunshine package that other users cannot modify.')
         for chunk in iter(lambda: stream.read(1024 * 1024), b''):
             digest.update(chunk)
     if digest.hexdigest() != entry['sha256']:
@@ -38,7 +40,8 @@ def verify_file(path, entry):
 
 def download(path, entry):
     url = f"{RELEASE}{MANIFEST['version']}/{entry['file']}"
-    with urllib.request.urlopen(url, timeout=60) as response, path.open('xb') as out:
+    with urllib.request.urlopen(url, timeout=60) as response, open(
+            path, 'xb', opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
         if not response.geturl().startswith('https://'):
             raise ValueError('Expected an HTTPS release download.')
         remaining = entry['bytes']
@@ -68,6 +71,35 @@ def verify_mac(app):
     subprocess.run(['/usr/sbin/spctl', '--assess', '--type', 'execute', app], check=True)
 
 
+def verify_installed(path, entry):
+    if path.is_symlink():
+        raise ValueError('Choose a destination without a symbolic link at the package path.')
+    if sys.platform == 'darwin':
+        verify_mac(path)
+    else:
+        verify_file(path, entry)
+        if sys.platform.startswith('linux') and not os.access(path, os.X_OK):
+            info = path.stat()
+            if info.st_uid != os.getuid() or info.st_nlink != 1:
+                raise ValueError('Choose your own copy of the verified AppImage to enable execution.')
+            path.chmod((stat.S_IMODE(info.st_mode) & 0o755) | stat.S_IXUSR)
+            if not os.access(path, os.X_OK):
+                raise ValueError('Choose a destination that permits executing the verified AppImage.')
+    return path
+
+
+def publish_mac_app(candidate, destination):
+    # renamex_np(RENAME_EXCL) can publish a complete directory without replacing
+    # even an empty directory that appeared while the package was downloading.
+    import ctypes
+    rename = ctypes.CDLL(None, use_errno=True).renamex_np
+    rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    if rename(os.fsencode(candidate), os.fsencode(destination), 0x00000004):
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number), destination)
+
+
 def install(directory):
     entry = artifact()
     directory = directory.expanduser().absolute()
@@ -80,11 +112,7 @@ def install(directory):
     if final.is_symlink():
         raise ValueError('Choose a destination without a symbolic link at the package path.')
     if final.exists():
-        if sys.platform == 'darwin':
-            verify_mac(final)
-        else:
-            verify_file(final, entry)
-        return final
+        return verify_installed(final, entry)
     with tempfile.TemporaryDirectory(prefix='.orbit-download-', dir=directory) as temp:
         stage = Path(temp)
         package = stage / entry['file']
@@ -100,11 +128,16 @@ def install(directory):
                 verify_mac(candidate)
             finally:
                 subprocess.run(['/usr/bin/hdiutil', 'detach', mount], check=True, stdout=subprocess.DEVNULL)
-            # macOS refuses to rename a directory over an existing non-empty bundle.
-            candidate.rename(final)
+            try:
+                publish_mac_app(candidate, final)
+            except FileExistsError:
+                return verify_installed(final, entry)
         else:
             if sys.platform.startswith('linux'):
                 package.chmod(0o700)
             # Link publishes only a complete file and fails if the destination has appeared.
-            os.link(package, final)
+            try:
+                os.link(package, final)
+            except FileExistsError:
+                return verify_installed(final, entry)
     return final

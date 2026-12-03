@@ -41,7 +41,7 @@ Orbit checks the approved folder's filesystem and inode on each request. Listing
 
 **Send clipboard** explicitly reads plain text on the initiating device and replaces the host's current entry. **Copy on this device** explicitly retrieves the current entry and places it in that device's clipboard. Up to 64 KiB of UTF-8 text is supported, including line breaks. The service never monitors a system clipboard. It keeps the entry in process memory without request or content logs. Reset it by sending an empty string or stopping the service. All of your clients with a clipboard grant for this endpoint can read its current entry. File transfers are separate. Image and rich-text clipboard formats are unsupported.
 
-The endpoint has no guest desktop sharing, public file URL, terminal, audio, display or MCP routes. Windows, Android and iOS can use a compatible Orbit client, while hosting the endpoint currently requires macOS or Linux.
+For access by another person, use a separate guest invitation. Personal enrollment is for your own devices. [Guest sharing](../GUESTS.md) Windows, Android and iOS can use a compatible Orbit client, while hosting the endpoint currently requires macOS or Linux.
 
 ## Protocol for client maintainers
 

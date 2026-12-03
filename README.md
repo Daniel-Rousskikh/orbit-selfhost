@@ -4,7 +4,7 @@ Orbit is a free, self-hosted project for one person to use their own computers, 
 
 **Start with two of your devices.** One runs Sunshine to stream its desktop. A client discovers it on the same LAN or connects to its private address. The host owner approves the client's PIN. You can use Orbit's client or an installed Moonlight client. For access from another network, connect the devices through a private VPN you administer. Orbit uses direct connections and has no account service, billing system, subscription tiers, or relay.
 
-[Capability inventory](CAPABILITIES.md) · [AI assistant entry point](AGENTS.md) · [Contributor guide](CONTRIBUTING.md)
+[Guest sharing](GUESTS.md) · [Capability inventory](CAPABILITIES.md) · [AI assistant entry point](AGENTS.md) · [Contributor guide](CONTRIBUTING.md)
 
 ## Install and pair
 
@@ -21,9 +21,13 @@ Open **Files & Clipboard** from the Orbit computer screen on desktop, Android, i
 
 Select one of your enrolled computers and open an approved folder. Orbit requests names, sizes and types. A 20 GiB video stays on that computer until you select it. Choose a file to open or save a verified copy. Interrupted downloads can resume against the same file version. The apps show progress and report unreachable devices or failed transfers.
 
-For copy and paste, enroll both clients on the same Personal endpoint with the clipboard grant. Tap **Send clipboard** in one app, then **Copy on this device** in the other. These actions transfer up to 64 KiB of plain text in either direction. The mailbox lives in host memory and clears when the service stops. File copying uses the browser. Public file or folder links, rich text and image clipboard exchange are unavailable in this release.
+For copy and paste, enroll both clients on the same Personal endpoint with the clipboard grant. Tap **Send clipboard** in one app, then **Copy on this device** in the other. These actions transfer up to 64 KiB of plain text in either direction. The mailbox lives in host memory and clears when the service stops. File copying uses the browser. For a guest, create a separate read-only file or folder invitation. Rich text and image clipboard exchange are unavailable.
 
 Orbit has three independent approvals. Sunshine PIN pairing lets one of your clients stream the desktop. An Orbit Personal device credential grants access to selected folders and/or the text mailbox. Workspace uses local OS or SSH permissions with separate grants for shell, files, audio, and MCP. Install the source independently for each owner. Give collaborators the source archive and keep device credentials private.
+
+## Invite a guest
+
+Run `python3 scripts/guest_menu.py` on macOS or Linux, or open **Guest Sharing.command** in the local Mac install. Verify the guest device certificate, choose **Share my desktop for viewing** or **Share one file or folder for reading**, and review the host prompt. Each grant has its own invitation, time limit and stop control. Desktop viewing disables guest input and audio. File access permits verified downloads of the selected scope. Both work on a reachable LAN or private VPN. [Guest setup and approvals](GUESTS.md)
 
 ## Use the workspace tools
 

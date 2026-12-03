@@ -71,6 +71,19 @@ class PersonalServer(ThreadingMixIn, HTTPServer):
                 deadline.start()
                 try:
                     self.finish_request(encrypted, address)
+                    if getattr(encrypted, 'rejected_upload', False):
+                        # Half-close after writing an early rejection. Closing with an unread
+                        # upload can otherwise reset TCP before the client receives its 403.
+                        # shutdown() leaves only raw TLS records, which are discarded.
+                        encrypted.shutdown(socket.SHUT_WR)
+                        until = time.monotonic() + 0.25
+                        remaining = 512 * 1024
+                        while remaining and time.monotonic() < until:
+                            encrypted.settimeout(max(0.001, until - time.monotonic()))
+                            data = encrypted.recv(min(remaining, 16384))
+                            if not data:
+                                break
+                            remaining -= len(data)
                 finally:
                     deadline.cancel()
         except (OSError, TimeoutError):
@@ -98,6 +111,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(code, {'error': 'Invalid request.'})
 
     def send_json(self, code, value, headers=None):
+        if self.command == 'PUT' and code >= 400:
+            self.connection.rejected_upload = True
         body = json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode('utf8')
         self.send_response(code)
         self.send_header('Content-Type', 'application/json; charset=utf-8')

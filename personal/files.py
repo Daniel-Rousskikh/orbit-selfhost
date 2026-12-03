@@ -4,6 +4,7 @@ from collections import OrderedDict
 import contextlib
 import hashlib
 import os
+from pathlib import Path
 import stat
 import threading
 import time
@@ -45,6 +46,19 @@ def readable_file(info):
     return stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size <= MAX_SIZE
 
 
+def linux_mount_id(fd):
+    """Read the mount of this open descriptor, including same-device bind mounts."""
+    try:
+        lines = Path(f'/proc/self/fdinfo/{fd}').read_text('ascii').splitlines()
+        return next(int(line.split()[1]) for line in lines if line.startswith('mnt_id:'))
+    except (OSError, StopIteration, ValueError, IndexError) as error:
+        raise Problem(403, 'Cannot verify the Linux mount of the approved item.') from error
+
+
+def same_mount(root, fd):
+    return 'mount_id' not in root or root['mount_id'] == linux_mount_id(fd)
+
+
 @contextlib.contextmanager
 def directory(root, parts):
     # Start at '/', never follow links, and recheck the approved directory's original
@@ -56,11 +70,13 @@ def directory(root, parts):
     except ValueError as error:
         raise Problem(409, 'The approved folder changed. Approve it again on the host.') from error
     try:
+        if not same_mount(root, fd):
+            raise Problem(409, 'The approved folder mount changed.')
         for part in parts:
             child = os.open(part, flags, dir_fd=fd)
             os.close(fd)
             fd = child
-            if os.fstat(fd).st_dev != root['dev']:
+            if os.fstat(fd).st_dev != root['dev'] or not same_mount(root, fd):
                 raise Problem(403, 'Mounted folders require their own approval.')
         yield fd
     finally:
@@ -74,7 +90,17 @@ def listing(root, path):
             if not valid_name(item.name):
                 continue
             try:
-                info = item.stat(follow_symlinks=False)
+                if 'mount_id' in root:
+                    # O_PATH obtains metadata without opening a file for reading.
+                    entry_fd = os.open(item.name, os.O_PATH | os.O_NOFOLLOW, dir_fd=fd)
+                    try:
+                        if not same_mount(root, entry_fd):
+                            continue
+                        info = os.fstat(entry_fd)
+                    finally:
+                        os.close(entry_fd)
+                else:
+                    info = item.stat(follow_symlinks=False)
             except FileNotFoundError:
                 continue
             is_dir = stat.S_ISDIR(info.st_mode)
@@ -99,6 +125,8 @@ def open_file(root, path):
         fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=d)
         try:
             info = os.fstat(fd)
+            if not same_mount(root, fd):
+                raise Problem(403, 'Mounted files require their own approval.')
             if not readable_file(info) or fingerprint(info) != fingerprint(before):
                 raise Problem(409, 'The selected file changed.')
             yield fd, info

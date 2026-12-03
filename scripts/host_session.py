@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import secrets
 import select
+import shutil
 import signal
 import stat
 import socket
@@ -217,7 +218,9 @@ sys.exit(1)
 '''
 
 
-def watch(pid, gate, lifeline):
+def watch(pid, gate, lifeline, deadline=None, cleanup_on_loss=None, wall_deadline=None):
+    # Use both clocks so a wall-clock adjustment cannot extend an awake session
+    # and time spent suspended still counts on platforms that pause monotonic time.
     stopped = False
 
     def stop(_signum, _frame):
@@ -232,14 +235,22 @@ def watch(pid, gate, lifeline):
             os.write(gate, b'1')
         os.close(gate)
         while not stopped:
+            if deadline is not None and (time.monotonic() >= deadline or time.time() >= wall_deadline):
+                break
             if select.select([lifeline], [], [], 0.1)[0]:
                 break
     finally:
         stop_engine(pid)
+        if cleanup_on_loss is not None:
+            with contextlib.suppress(FileNotFoundError):
+                shutil.rmtree(cleanup_on_loss)
 
 
-def supervise(engine, config, root, owner_pipe=None, *, endpoint=None):
+def supervise(engine, config, root, owner_pipe=None, *, endpoint=None, deadline=None,
+              on_ready=print_ready, cleanup_on_loss=None, wall_deadline=None):
     start = time.monotonic()
+    if deadline is not None and wall_deadline is None:
+        wall_deadline = time.time() + (deadline - start)
     gate_r, gate_w = os.pipe()
     life_r, life_w = os.pipe()
     child = None
@@ -250,7 +261,10 @@ def supervise(engine, config, root, owner_pipe=None, *, endpoint=None):
         nonlocal stopped
         stopped = True
 
-    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    stop_signals = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
+    if deadline is not None:
+        stop_signals.append(signal.SIGTSTP)
+    previous = {sig: signal.signal(sig, stop) for sig in stop_signals}
     try:
         with (root / 'console.log').open('ab') as log:
             child = subprocess.Popen([sys.executable, '-I', '-S', '-c', WAIT_FOR_WATCHDOG,
@@ -262,7 +276,7 @@ def supervise(engine, config, root, owner_pipe=None, *, endpoint=None):
             os.close(life_w)
             os.close(gate_r)
             try:
-                watch(child.pid, gate_w, life_r)
+                watch(child.pid, gate_w, life_r, deadline, cleanup_on_loss, wall_deadline)
             except BaseException:
                 os._exit(1)
             os._exit(0)
@@ -271,6 +285,8 @@ def supervise(engine, config, root, owner_pipe=None, *, endpoint=None):
         os.close(life_r); life_r = None
         ready = endpoint is None
         while not stopped:
+            if deadline is not None and (time.monotonic() >= deadline or time.time() >= wall_deadline):
+                break
             if owner_pipe is not None and select.select([owner_pipe], [], [], 0)[0]:
                 break
             if os.waitpid(watchdog, os.WNOHANG)[0]:
@@ -284,7 +300,7 @@ def supervise(engine, config, root, owner_pipe=None, *, endpoint=None):
                 return 0 if status == 0 and ready else 1
             if not ready:
                 if is_ready(endpoint):
-                    print_ready(endpoint, root)
+                    on_ready(endpoint, root)
                     ready = True
                 elif time.monotonic() - start > 30:
                     report_failure(root, 'Could not verify this host’s administration endpoint. Check ports and the host log.')

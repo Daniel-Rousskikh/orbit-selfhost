@@ -21,6 +21,10 @@ def main():
     host.add_argument('--sunshine', type=Path, help='installed executable or macOS .app')
     host.add_argument('--state', type=Path, default=Path.home() / '.local/share/orbit-host',
                       help='private directory for your host’s device pairings')
+    if os.name == 'posix' and sys.platform in ('linux', 'darwin'):
+        from scripts import guest_files, guest_session
+        guest_session.add_arguments(commands)
+        guest_files.add_arguments(commands)
     ws = commands.add_parser('workspace', add_help=False, help='run the local workspace CLI')
     ws.add_argument('arguments', nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -31,6 +35,10 @@ def main():
             print('Open this MSI to review and perform the Windows installation.')
         else:
             print('Hosting starts when you run the host command.')
+    elif args.command == 'guest':
+        return guest_session.run_guest(args)
+    elif args.command == 'guest-file':
+        return guest_files.run(args)
     elif args.command == 'workspace':
         node = shutil.which('node')
         if not node:
