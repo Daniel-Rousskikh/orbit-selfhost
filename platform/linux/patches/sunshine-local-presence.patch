@@ -1,0 +1,56 @@
+--- a/src/nvhttp.cpp
++++ b/src/nvhttp.cpp
+@@ -1264,6 +1264,10 @@
+     auto current_appid = proc::proc.running();
+     tree.put("root.PairStatus", pair_status);
+     tree.put("root.currentgame", current_appid);
++    // Local Orbit UI telemetry only; this does not authorize a session.
++    if (request->remote_endpoint().address().is_loopback()) {
++      tree.put("root.OrbitActiveSessions", rtsp_stream::active_session_count());
++    }
+     tree.put("root.state", current_appid > 0 ? "SUNSHINE_SERVER_BUSY" : "SUNSHINE_SERVER_FREE");
+ 
+     std::ostringstream data;
+--- a/src/rtsp.cpp
++++ b/src/rtsp.cpp
+@@ -640,6 +640,17 @@
+       return (int) _session_slots->size();
+     }
+ 
++    int active_session_count() {
++      auto lg = _session_slots.lock();
++      int count = 0;
++      for (const auto &slot : *_session_slots) {
++        if (stream::session::state(*slot) == stream::session::state_e::RUNNING) {
++          ++count;
++        }
++      }
++      return count;
++    }
++
+     safe::event_t<std::shared_ptr<launch_session_t>> launch_event;  ///< Launch event.
+ 
+     /**
+@@ -748,6 +759,10 @@
+ 
+   void launch_session_clear(uint32_t launch_session_id) {
+     server.session_clear(launch_session_id);
++  }
++
++  int active_session_count() {
++    return server.active_session_count();
+   }
+ 
+   int session_count() {
+--- a/src/rtsp.h
++++ b/src/rtsp.h
+@@ -65,6 +65,9 @@
+    */
+   int session_count();
+ 
++  // Read-only telemetry; never initiates session cleanup.
++  int active_session_count();
++
+   /**
+    * @brief Terminates all running streaming sessions.
+    */

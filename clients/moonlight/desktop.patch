@@ -1,0 +1,2262 @@
+diff --git a/app/Info.plist b/app/Info.plist
+index 24980b77572b3d6538b8cd9825aa5655de0129db..45d847f595b8ac7297c5020cc2e519a2915a6dad 100644
+--- a/app/Info.plist
++++ b/app/Info.plist
+@@ -5,15 +5,15 @@
+ 	<key>GCSupportsGameMode</key>
+ 	<true/>
+ 	<key>CFBundleExecutable</key>
+-	<string>Moonlight</string>
++	<string>Orbit</string>
+ 	<key>LSSupportsGameMode</key>
+ 	<true/>
+ 	<key>CFBundleGetInfoString</key>
+ 	<string>Stream games and other applications from another PC</string>
+ 	<key>CFBundleIconFile</key>
+-	<string>moonlight</string>
++	<string>orbit</string>
+ 	<key>CFBundleIdentifier</key>
+-	<string>com.moonlight-stream.Moonlight</string>
++	<string>org.orbitlocal.Orbit</string>
+ 	<key>NSHighResolutionCapable</key>
+ 	<true/>
+ 	<key>CFBundlePackageType</key>
+@@ -21,7 +21,7 @@
+ 	<key>CFBundleSignature</key>
+ 	<string>????</string>
+ 	<key>LSMinimumSystemVersion</key>
+-	<string>13.0.0</string>
++	<string>14.0.0</string>
+ 	<key>NSPrincipalClass</key>
+ 	<string>NSApplication</string>
+ 	<key>NSSupportsAutomaticGraphicsSwitching</key>
+@@ -37,11 +37,11 @@
+ 	<true/>
+ 	<key>NSAppTransportSecurity</key>
+ 	<dict>
+-		<key>NSAllowsArbitraryLoads</key>
++		<key>NSAllowsLocalNetworking</key>
+ 		<true/>
+ 	</dict>
+ 	<key>NSLocalNetworkUsageDescription</key>
+-	<string>Moonlight uses the local network to connect to your gaming PC for streaming.</string>
++	<string>Orbit discovers Sunshine hosts on your local network and connects to the one you pair.</string>
+ 	<key>NSBonjourServices</key>
+ 	<array>
+ 		<string>_nvstream._tcp</string>
+@@ -51,7 +51,7 @@
+ 	<key>CFBundleShortVersionString</key>
+ 	<string>VERSION</string>
+ 	<key>CFBundleDisplayName</key>
+-	<string>Moonlight</string>
++	<string>Orbit</string>
+     <key>LSApplicationCategoryType</key>
+ 	<string>public.app-category.games</string>
+ </dict>
+diff --git a/app/app.pro b/app/app.pro
+index 1c0661b309d9b2d1cb436884dddcf7ae01daf390..839a6118ac5c190d2deeba56e8b5a965f7c21376 100644
+--- a/app/app.pro
++++ b/app/app.pro
+@@ -2,10 +2,10 @@ QT += core quick network quickcontrols2 svg
+ CONFIG += c++17
+ 
+ unix:!macx {
+-    TARGET = moonlight
++    TARGET = orbit
+ } else {
+     # On macOS, this is the name displayed in the global menu bar
+-    TARGET = Moonlight
++    TARGET = Orbit
+ }
+ 
+ include(../globaldefs.pri)
+@@ -152,13 +152,10 @@ win32 {
+     LIBS += -llibssl -llibcrypto -lSDL2 -lSDL2_ttf -lavcodec -lavutil -lswscale -lopus -ldxgi -ld3d11 -llibplacebo
+     CONFIG += ffmpeg libplacebo
+ }
+-win32:!winrt {
+-    CONFIG += discord-rpc
+-}
+ macx {
+     !disable-prebuilts {
+         LIBS += -lssl.3 -lcrypto.3 -lavcodec.63 -lavutil.61 -lswscale.10 -lopus.0 -lSDL2 -lSDL2_ttf -lplacebo
+-        CONFIG += discord-rpc libplacebo
++        CONFIG += libplacebo
+     }
+ 
+     LIBS += -lobjc -framework VideoToolbox -framework AVFoundation -framework CoreVideo -framework CoreGraphics -framework CoreMedia -framework AppKit -framework Metal -framework QuartzCore
+@@ -183,7 +180,6 @@ SOURCES += \
+     cli/quitstream.cpp \
+     cli/startstream.cpp \
+     settings/compatfetcher.cpp \
+-    settings/mappingfetcher.cpp \
+     settings/streamingpreferences.cpp \
+     streaming/input/abstouch.cpp \
+     streaming/input/gamepad.cpp \
+@@ -198,7 +194,6 @@ SOURCES += \
+     gui/appmodel.cpp \
+     streaming/bandwidth.cpp \
+     streaming/streamutils.cpp \
+-    backend/autoupdatechecker.cpp \
+     path.cpp \
+     settings/mappingmanager.cpp \
+     gui/sdlgamepadkeynavigation.cpp \
+@@ -212,7 +207,6 @@ HEADERS += \
+     backend/nvapp.h \
+     cli/pair.h \
+     settings/compatfetcher.h \
+-    settings/mappingfetcher.h \
+     utils.h \
+     backend/computerseeker.h \
+     backend/identitymanager.h \
+@@ -236,7 +230,6 @@ HEADERS += \
+     streaming/video/decoder.h \
+     streaming/bandwidth.h \
+     streaming/streamutils.h \
+-    backend/autoupdatechecker.h \
+     path.h \
+     settings/mappingmanager.h \
+     gui/sdlgamepadkeynavigation.h \
+@@ -533,22 +526,22 @@ unix:!macx: {
+ 
+     target.path = $$PREFIX/$$BINDIR/
+ 
+-    desktop.files = deploy/linux/com.moonlight_stream.Moonlight.desktop
++    desktop.files = deploy/linux/org.orbitlocal.Orbit.desktop
+     desktop.path = $$PREFIX/$$DATADIR/applications/
+ 
+-    icons.files = res/moonlight.svg
++    icons.files = res/orbit.svg
+     icons.path = $$PREFIX/$$DATADIR/icons/hicolor/scalable/apps/
+ 
+     appstream.files = deploy/linux/com.moonlight_stream.Moonlight.appdata.xml
+     appstream.path = $$PREFIX/$$DATADIR/metainfo/
+ 
+-    INSTALLS += target desktop icons appstream
++    INSTALLS += target desktop icons
+ }
+ win32 {
+-    RC_ICONS = moonlight.ico
+-    QMAKE_TARGET_COMPANY = Moonlight Game Streaming Project
+-    QMAKE_TARGET_DESCRIPTION = Moonlight Game Streaming Client
+-    QMAKE_TARGET_PRODUCT = Moonlight
++    RC_ICONS = orbit.ico
++    QMAKE_TARGET_COMPANY = Orbit contributors
++    QMAKE_TARGET_DESCRIPTION = Orbit streaming client, based on Moonlight
++    QMAKE_TARGET_PRODUCT = Orbit
+ 
+     CONFIG -= embed_manifest_exe
+     QMAKE_LFLAGS += /MANIFEST:embed /MANIFESTINPUT:$${PWD}/Moonlight.exe.manifest
+@@ -560,7 +553,7 @@ macx {
+ 
+     QMAKE_INFO_PLIST = $$OUT_PWD/Info.plist
+ 
+-    APP_BUNDLE_RESOURCES.files = moonlight.icns
++    APP_BUNDLE_RESOURCES.files = orbit.icns
+     APP_BUNDLE_RESOURCES.path = Contents/Resources
+ 
+     APP_BUNDLE_PLIST.files = $$OUT_PWD/Info.plist
+diff --git a/app/backend/autoupdatechecker.cpp b/app/backend/autoupdatechecker.cpp
+deleted file mode 100644
+index 83e687118d6e37f8a7595a0748bbf0751530071c..0000000000000000000000000000000000000000
+--- a/app/backend/autoupdatechecker.cpp
++++ /dev/null
+@@ -1,218 +0,0 @@
+-#include "autoupdatechecker.h"
+-
+-#include <QNetworkReply>
+-#include <QJsonDocument>
+-#include <QJsonArray>
+-#include <QJsonObject>
+-
+-AutoUpdateChecker::AutoUpdateChecker(QObject *parent) :
+-    QObject(parent)
+-{
+-    m_Nam = new QNetworkAccessManager(this);
+-
+-    // Never communicate over HTTP
+-    m_Nam->setStrictTransportSecurityEnabled(true);
+-
+-    // Allow HTTP redirects
+-    m_Nam->setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
+-
+-    connect(m_Nam, &QNetworkAccessManager::finished,
+-            this, &AutoUpdateChecker::handleUpdateCheckRequestFinished);
+-
+-    QString currentVersion(VERSION_STR);
+-    qDebug() << "Current Moonlight version:" << currentVersion;
+-    parseStringToVersionQuad(currentVersion, m_CurrentVersionQuad);
+-
+-    // Should at least have a 1.0-style version number
+-    Q_ASSERT(m_CurrentVersionQuad.count() > 1);
+-}
+-
+-void AutoUpdateChecker::start()
+-{
+-    if (!m_Nam) {
+-        Q_ASSERT(m_Nam);
+-        return;
+-    }
+-
+-#if defined(Q_OS_WIN32) || defined(Q_OS_DARWIN) || defined(STEAM_LINK) || defined(APP_IMAGE) // Only run update checker on platforms without auto-update
+-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0) && QT_VERSION < QT_VERSION_CHECK(5, 15, 1) && !defined(QT_NO_BEARERMANAGEMENT)
+-    // HACK: Set network accessibility to work around QTBUG-80947 (introduced in Qt 5.14.0 and fixed in Qt 5.15.1)
+-    QT_WARNING_PUSH
+-    QT_WARNING_DISABLE_DEPRECATED
+-    m_Nam->setNetworkAccessible(QNetworkAccessManager::Accessible);
+-    QT_WARNING_POP
+-#endif
+-
+-    // We'll get a callback when this is finished
+-    QUrl url("https://moonlight-stream.org/updates/qt.json");
+-    QNetworkRequest request(url);
+-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+-    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, true);
+-#else
+-    request.setAttribute(QNetworkRequest::HTTP2AllowedAttribute, true);
+-#endif
+-    m_Nam->get(request);
+-#endif
+-}
+-
+-void AutoUpdateChecker::parseStringToVersionQuad(QString& string, QVector<int>& version)
+-{
+-    QStringList list = string.split('.');
+-    for (const QString& component : std::as_const(list)) {
+-        version.append(component.toInt());
+-    }
+-}
+-
+-QString AutoUpdateChecker::getPlatform()
+-{
+-#if defined(STEAM_LINK)
+-    return QStringLiteral("steamlink");
+-#elif defined(APP_IMAGE)
+-    return QStringLiteral("appimage");
+-#elif defined(Q_OS_DARWIN) && QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+-    // Qt 6 changed this from 'osx' to 'macos'. Use the old one
+-    // to be consistent (and not require another entry in the manifest).
+-    return QStringLiteral("osx");
+-#else
+-    return QSysInfo::productType();
+-#endif
+-}
+-
+-int AutoUpdateChecker::compareVersion(QVector<int>& version1, QVector<int>& version2) {
+-    for (int i = 0;; i++) {
+-        int v1Val = 0;
+-        int v2Val = 0;
+-
+-        // Treat missing decimal places as 0
+-        if (i < version1.count()) {
+-            v1Val = version1[i];
+-        }
+-        if (i < version2.count()) {
+-            v2Val = version2[i];
+-        }
+-        if (i >= version1.count() && i >= version2.count()) {
+-            // Equal versions
+-            return 0;
+-        }
+-
+-        if (v1Val < v2Val) {
+-            return -1;
+-        }
+-        else if (v1Val > v2Val) {
+-            return 1;
+-        }
+-    }
+-}
+-
+-void AutoUpdateChecker::handleUpdateCheckRequestFinished(QNetworkReply* reply)
+-{
+-    Q_ASSERT(reply->isFinished());
+-
+-    // Delete the QNetworkAccessManager to free resources and
+-    // prevent the bearer plugin from polling in the background.
+-    m_Nam->deleteLater();
+-    m_Nam = nullptr;
+-
+-    if (reply->error() == QNetworkReply::NoError) {
+-        QTextStream stream(reply);
+-
+-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+-        stream.setEncoding(QStringConverter::Utf8);
+-#else
+-        stream.setCodec("UTF-8");
+-#endif
+-
+-        // Read all data and queue the reply for deletion
+-        QString jsonString = stream.readAll();
+-        reply->deleteLater();
+-
+-        QJsonParseError error;
+-        QJsonDocument jsonDoc = QJsonDocument::fromJson(jsonString.toUtf8(), &error);
+-        if (jsonDoc.isNull()) {
+-            qWarning() << "Update manifest malformed:" << error.errorString();
+-            return;
+-        }
+-
+-        QJsonArray array = jsonDoc.array();
+-        if (array.isEmpty()) {
+-            qWarning() << "Update manifest doesn't contain an array";
+-            return;
+-        }
+-
+-        for (const auto& updateEntry : std::as_const(array)) {
+-            if (updateEntry.isObject()) {
+-                QJsonObject updateObj = updateEntry.toObject();
+-                if (!updateObj.contains("platform") ||
+-                        !updateObj.contains("arch") ||
+-                        !updateObj.contains("version") ||
+-                        !updateObj.contains("browser_url")) {
+-                    qWarning() << "Update manifest entry missing vital field";
+-                    continue;
+-                }
+-
+-                if (!updateObj["platform"].isString() ||
+-                        !updateObj["arch"].isString() ||
+-                        !updateObj["version"].isString() ||
+-                        !updateObj["browser_url"].isString()) {
+-                    qWarning() << "Update manifest entry has unexpected vital field type";
+-                    continue;
+-                }
+-
+-                if (updateObj["arch"] == QSysInfo::buildCpuArchitecture() &&
+-                        updateObj["platform"] == getPlatform()) {
+-
+-                    // Check the kernel version minimum if one exists
+-                    if (updateObj.contains("kernel_version_at_least") && updateObj["kernel_version_at_least"].isString()) {
+-                        QVector<int> requiredVersionQuad;
+-                        QVector<int> actualVersionQuad;
+-
+-                        QString requiredVersion = updateObj["kernel_version_at_least"].toString();
+-                        QString actualVersion = QSysInfo::kernelVersion();
+-                        parseStringToVersionQuad(requiredVersion, requiredVersionQuad);
+-                        parseStringToVersionQuad(actualVersion, actualVersionQuad);
+-
+-                        if (compareVersion(actualVersionQuad, requiredVersionQuad) < 0) {
+-                            qDebug() << "Skipping manifest entry due to kernel version (" << actualVersion << "<" << requiredVersion << ")";
+-                            continue;
+-                        }
+-                    }
+-
+-                    qDebug() << "Found update manifest match for current platform";
+-
+-                    QString latestVersion = updateObj["version"].toString();
+-                    qDebug() << "Latest version of Moonlight for this platform is:" << latestVersion;
+-
+-                    QVector<int> latestVersionQuad;
+-                    parseStringToVersionQuad(latestVersion, latestVersionQuad);
+-
+-                    int res = compareVersion(m_CurrentVersionQuad, latestVersionQuad);
+-                    if (res < 0) {
+-                        // m_CurrentVersionQuad < latestVersionQuad
+-                        qDebug() << "Update available";
+-                        emit onUpdateAvailable(updateObj["version"].toString(),
+-                                               updateObj["browser_url"].toString());
+-                        return;
+-                    }
+-                    else if (res > 0) {
+-                        qDebug() << "Update manifest version lower than current version";
+-                        return;
+-                    }
+-                    else {
+-                        qDebug() << "Update manifest version equal to current version";
+-                        return;
+-                    }
+-                }
+-            }
+-            else {
+-                qWarning() << "Update manifest contained unrecognized entry:" << updateEntry.toString();
+-            }
+-        }
+-
+-        qWarning() << "No entry in update manifest found for current platform:"
+-                   << QSysInfo::buildCpuArchitecture() << getPlatform() << QSysInfo::kernelVersion();
+-    }
+-    else {
+-        qWarning() << "Update checking failed with error:" << reply->error();
+-        reply->deleteLater();
+-    }
+-}
+diff --git a/app/backend/autoupdatechecker.h b/app/backend/autoupdatechecker.h
+deleted file mode 100644
+index 7c5321531e79cbf919e474bce577c95ac29bcda2..0000000000000000000000000000000000000000
+--- a/app/backend/autoupdatechecker.h
++++ /dev/null
+@@ -1,29 +0,0 @@
+-#pragma once
+-
+-#include <QObject>
+-#include <QNetworkAccessManager>
+-
+-class AutoUpdateChecker : public QObject
+-{
+-    Q_OBJECT
+-public:
+-    explicit AutoUpdateChecker(QObject *parent = nullptr);
+-
+-    Q_INVOKABLE void start();
+-
+-signals:
+-    void onUpdateAvailable(QString newVersion, QString url);
+-
+-private slots:
+-    void handleUpdateCheckRequestFinished(QNetworkReply* reply);
+-
+-private:
+-    void parseStringToVersionQuad(QString& string, QVector<int>& version);
+-
+-    int compareVersion(QVector<int>& version1, QVector<int>& version2);
+-
+-    QString getPlatform();
+-
+-    QVector<int> m_CurrentVersionQuad;
+-    QNetworkAccessManager* m_Nam;
+-};
+diff --git a/app/backend/computermanager.cpp b/app/backend/computermanager.cpp
+index 96177da70c71bb6a5af9d197cd123d02c232635a..0fd6c04f1fa52d20ab3412e3c92637c24b2569ba 100644
+--- a/app/backend/computermanager.cpp
++++ b/app/backend/computermanager.cpp
+@@ -162,7 +162,6 @@ ComputerManager::ComputerManager(StreamingPreferences* prefs)
+     : m_Prefs(prefs),
+       m_PollingRef(0),
+       m_MdnsBrowser(nullptr),
+-      m_CompatFetcher(nullptr),
+       m_NeedsDelayedFlush(false)
+ {
+     QSettings settings;
+@@ -185,9 +184,6 @@ ComputerManager::ComputerManager(StreamingPreferences* prefs)
+     }
+     settings.endArray();
+ 
+-    // Fetch latest compatibility data asynchronously
+-    m_CompatFetcher.start();
+-
+     // Start the delayed flush thread to handle saveHosts() calls
+     m_DelayedFlushThread = new DelayedFlushThread(this);
+     m_DelayedFlushThread->start();
+@@ -805,19 +801,7 @@ private:
+             return serverInfo;
+         } catch (...) {
+             if (!m_Mdns) {
+-                unsigned int portTestResult;
+-
+-                if (m_ComputerManager->m_Prefs->detectNetworkBlocking) {
+-                    // We failed to connect to the specified PC. Let's test to make sure this network
+-                    // isn't blocking Moonlight, so we can tell the user about it.
+-                    portTestResult = LiTestClientConnectivity("qt.conntest.moonlight-stream.org", 443,
+-                                                              ML_PORT_FLAG_TCP_47984 | ML_PORT_FLAG_TCP_47989);
+-                }
+-                else {
+-                    portTestResult = 0;
+-                }
+-
+-                emit computerAddCompleted(false, portTestResult != 0 && portTestResult != ML_TEST_RESULT_INCONCLUSIVE);
++                emit computerAddCompleted(false, false);
+             }
+             return QString();
+         }
+@@ -888,18 +872,6 @@ private:
+                 newComputer->localAddress = m_Address;
+             }
+ 
+-            // Get the WAN IP address using STUN if we're on mDNS over IPv4
+-            if (QHostAddress(newComputer->localAddress.address()).protocol() == QAbstractSocket::IPv4Protocol) {
+-                quint32 addr;
+-                int err = LiFindExternalAddressIP4("stun.moonlight-stream.org", 3478, &addr);
+-                if (err == 0) {
+-                    newComputer->setRemoteAddress(QHostAddress(qFromBigEndian(addr)));
+-                }
+-                else {
+-                    qWarning() << "STUN failed to get WAN address:" << err;
+-                }
+-            }
+-
+             if (!m_MdnsIpv6Address.isNull()) {
+                 Q_ASSERT(QHostAddress(m_MdnsIpv6Address.address()).protocol() == QAbstractSocket::IPv6Protocol);
+                 newComputer->ipv6Address = m_MdnsIpv6Address;
+@@ -909,12 +881,6 @@ private:
+             newComputer->manualAddress = m_Address;
+         }
+ 
+-        QHostAddress hostAddress(m_Address.address());
+-        bool addressIsSiteLocalV4 =
+-                hostAddress.isInSubnet(QHostAddress("10.0.0.0"), 8) ||
+-                hostAddress.isInSubnet(QHostAddress("172.16.0.0"), 12) ||
+-                hostAddress.isInSubnet(QHostAddress("192.168.0.0"), 16);
+-
+         {
+             // Check if this PC already exists using opportunistic read lock
+             m_ComputerManager->m_Lock.lockForRead();
+@@ -963,19 +929,6 @@ private:
+                 // Drop the lock before notifying
+                 m_ComputerManager->m_Lock.unlock();
+ 
+-                // If this wasn't added via mDNS but it is a RFC 1918 IPv4 address and not a VPN,
+-                // go ahead and do the STUN request now to populate an external address.
+-                if (!m_Mdns && addressIsSiteLocalV4 && newComputer->getActiveAddressReachability() != NvComputer::RI_VPN) {
+-                    quint32 addr;
+-                    int err = LiFindExternalAddressIP4("stun.moonlight-stream.org", 3478, &addr);
+-                    if (err == 0) {
+-                        newComputer->setRemoteAddress(QHostAddress(qFromBigEndian(addr)));
+-                    }
+-                    else {
+-                        qWarning() << "STUN failed to get WAN address:" << err;
+-                    }
+-                }
+-
+                 // For non-mDNS clients, let them know it succeeded
+                 if (!m_Mdns) {
+                     emit computerAddCompleted(true, false);
+diff --git a/app/backend/computermanager.h b/app/backend/computermanager.h
+index 2f74ce56bf3d8c8bf5b5a7342eef4b32d18d2bd2..5c1f96c58d3ce32d8d90a958c325ea712038d87d 100644
+--- a/app/backend/computermanager.h
++++ b/app/backend/computermanager.h
+@@ -2,7 +2,6 @@
+ 
+ #include "nvcomputer.h"
+ #include "settings/streamingpreferences.h"
+-#include "settings/compatfetcher.h"
+ 
+ #include <qmdnsengine/server.h>
+ #include <qmdnsengine/cache.h>
+@@ -278,7 +277,6 @@ private:
+     QSharedPointer<QMdnsEngine::Server> m_MdnsServer;
+     QMdnsEngine::Browser* m_MdnsBrowser;
+     QVector<MdnsPendingComputer*> m_PendingResolution;
+-    CompatFetcher m_CompatFetcher;
+     DelayedFlushThread* m_DelayedFlushThread;
+     QMutex m_DelayedFlushMutex; // Lock ordering: Must never be acquired while holding NvComputer lock
+     QWaitCondition m_DelayedFlushCondition;
+diff --git a/app/backend/identitymanager.cpp b/app/backend/identitymanager.cpp
+index 943a88e77411d9f7cc8a63c34326cf8972d8f419..cf2f2150fa6d4e12cc95e85b955b525e8a953edb 100644
+--- a/app/backend/identitymanager.cpp
++++ b/app/backend/identitymanager.cpp
+@@ -137,7 +137,7 @@ IdentityManager::IdentityManager()
+     // Load the unique ID from settings
+     m_CachedUniqueId = settings.value(SER_UNIQUEID).toString();
+     if (!m_CachedUniqueId.isEmpty()) {
+-        qInfo() << "Loaded unique ID from settings:" << m_CachedUniqueId;
++        qInfo() << "Loaded local client identity";
+     }
+     else {
+         // Generate a new unique ID in base 16
+@@ -145,7 +145,7 @@ IdentityManager::IdentityManager()
+         RAND_bytes(reinterpret_cast<unsigned char*>(&uid), sizeof(uid));
+         m_CachedUniqueId = QString::number(uid, 16);
+ 
+-        qInfo() << "Generated new unique ID:" << m_CachedUniqueId;
++        qInfo() << "Generated local client identity";
+ 
+         settings.setValue(SER_UNIQUEID, m_CachedUniqueId);
+     }
+diff --git a/app/backend/nvhttp.cpp b/app/backend/nvhttp.cpp
+index f447b4ff67b67fc0fa60f6e9870b9d11ba6cac91..dadbdaa187c5acf3b76d322c38d220a89fd0e00d 100644
+--- a/app/backend/nvhttp.cpp
++++ b/app/backend/nvhttp.cpp
+@@ -138,36 +138,11 @@ NvHTTP::getServerInfo(NvLogLevel logLevel, bool fastFail)
+     // Check if we have a pinned cert and HTTPS port for this host yet
+     if (!m_ServerCert.isNull() && httpsPort() != 0)
+     {
+-        try
+-        {
+-            // Always try HTTPS first, since it properly reports
+-            // pairing status (and a few other attributes).
+-            serverInfo = openConnectionToString(m_BaseUrlHttps,
+-                                                "serverinfo",
+-                                                nullptr,
+-                                                fastFail ? FAST_FAIL_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+-                                                logLevel);
+-            // Throws if the request failed
+-            verifyResponseStatus(serverInfo);
+-        }
+-        catch (const GfeHttpResponseException& e)
+-        {
+-            if (e.getStatusCode() == 401)
+-            {
+-                // Certificate validation error, fallback to HTTP
+-                serverInfo = openConnectionToString(m_BaseUrlHttp,
+-                                                    "serverinfo",
+-                                                    nullptr,
+-                                                    fastFail ? FAST_FAIL_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+-                                                    logLevel);
+-                verifyResponseStatus(serverInfo);
+-            }
+-            else
+-            {
+-                // Rethrow real errors
+-                throw e;
+-            }
+-        }
++        // A host whose identity changed must be forgotten and paired again.
++        serverInfo = openConnectionToString(m_BaseUrlHttps, "serverinfo", nullptr,
++                                            fastFail ? FAST_FAIL_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
++                                            logLevel);
++        verifyResponseStatus(serverInfo);
+     }
+     else
+     {
+@@ -237,7 +212,7 @@ NvHTTP::startApp(QString verb,
+                                    LiGetLaunchUrlQueryParameters(),
+                                    LAUNCH_TIMEOUT_MS);
+ 
+-    qInfo() << "Launch response:" << response;
++
+ 
+     // Throws if the request failed
+     verifyResponseStatus(response);
+@@ -254,7 +229,7 @@ NvHTTP::quitApp()
+                                    nullptr,
+                                    QUIT_TIMEOUT_MS);
+ 
+-    qInfo() << "Quit response:" << response;
++
+ 
+     // Throws if the request failed
+     verifyResponseStatus(response);
+@@ -499,8 +474,15 @@ NvHTTP::openConnection(QUrl baseUrl,
+ 
+     QNetworkRequest request(url);
+ 
+-    // Add our client certificate
+-    request.setSslConfiguration(IdentityManager::get()->getSslConfig());
++    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
++    const bool https = url.scheme() == QStringLiteral("https");
++    if (https) {
++        if (m_ServerCert.isNull())
++            throw GfeHttpResponseException(401, "Missing paired host certificate");
++        auto config = IdentityManager::get()->getSslConfig();
++        config.setCaCertificates({m_ServerCert});
++        request.setSslConfiguration(config);
++    }
+ 
+ #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+     // Disable HTTP/2 (GFE 3.22 doesn't like it) and Qt 6 enables it by default
+@@ -516,6 +498,13 @@ NvHTTP::openConnection(QUrl baseUrl,
+ 
+     auto sslErrorsConnection = connect(m_Nam, &QNetworkAccessManager::sslErrors, this, &NvHTTP::handleSslErrors);
+     QNetworkReply* reply = m_Nam->get(request);
++    bool wrongPeer = false;
++    const auto pinConnection = connect(reply, &QNetworkReply::encrypted, reply, [this, reply, &wrongPeer]() {
++        if (reply->sslConfiguration().peerCertificate() != m_ServerCert) {
++            wrongPeer = true;
++            reply->abort();
++        }
++    });
+ 
+     // Run the request with a timeout if requested
+     QEventLoop loop;
+@@ -525,7 +514,7 @@ NvHTTP::openConnection(QUrl baseUrl,
+         QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
+     }
+     if (logLevel >= NvLogLevel::NVLL_VERBOSE) {
+-        qInfo() << "Executing request:" << url.toString();
++        qInfo() << "Executing request:" << command;
+     }
+     loop.exec(QEventLoop::ExcludeUserInputEvents);
+ 
+@@ -533,7 +522,7 @@ NvHTTP::openConnection(QUrl baseUrl,
+     if (!reply->isFinished())
+     {
+         if (logLevel >= NvLogLevel::NVLL_ERROR) {
+-            qWarning() << "Aborting timed out request for" << url.toString();
++            qWarning() << "Aborting timed out request for" << command;
+         }
+         reply->abort();
+     }
+@@ -543,6 +532,18 @@ NvHTTP::openConnection(QUrl baseUrl,
+     m_Nam->clearAccessCache();
+ #endif
+     disconnect(sslErrorsConnection);
++    disconnect(pinConnection);
++
++    // Recheck the peer on completed requests, including reused TLS connections.
++    if (wrongPeer || (https && reply->error() == QNetworkReply::NoError &&
++                      reply->sslConfiguration().peerCertificate() != m_ServerCert)) {
++        delete reply;
++        throw GfeHttpResponseException(401, "Paired host certificate mismatch");
++    }
++    if (reply->attribute(QNetworkRequest::RedirectionTargetAttribute).isValid()) {
++        delete reply;
++        throw GfeHttpResponseException(403, "Host redirects are disabled");
++    }
+ 
+     // Handle error
+     if (reply->error() != QNetworkReply::NoError)
+diff --git a/app/cli/commandlineparser.cpp b/app/cli/commandlineparser.cpp
+index 2acac458a51e51d953f1d3aef5574feddcc04dea..5fef10bbc4c099d3cb72eca1dfa5f09244166787 100644
+--- a/app/cli/commandlineparser.cpp
++++ b/app/cli/commandlineparser.cpp
+@@ -154,7 +154,7 @@ GlobalCommandLineParser::ParseResult GlobalCommandLineParser::parse(const QStrin
+     parser.setupCommonOptions();
+     parser.setApplicationDescription(
+         "\n"
+-        "Starts Moonlight normally if no arguments are given.\n"
++        "Starts Orbit normally if no arguments are given.\n"
+         "\n"
+         "Available actions:\n"
+         "  list            List the available apps on a host\n"
+@@ -162,7 +162,7 @@ GlobalCommandLineParser::ParseResult GlobalCommandLineParser::parse(const QStrin
+         "  stream          Start streaming an app\n"
+         "  pair            Pair a new host\n"
+         "\n"
+-        "See 'moonlight <action> --help' for help of specific action."
++        "See 'Orbit <action> --help' for help of specific action."
+     );
+     parser.addPositionalArgument("action", "Action to execute", "<action>");
+     parser.parse(args);
+@@ -360,7 +360,7 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
+     parser.addToggleOption("game-optimization", "game optimizations");
+     parser.addToggleOption("audio-on-host", "audio on host PC");
+     parser.addToggleOption("frame-pacing", "frame pacing");
+-    parser.addToggleOption("mute-on-focus-loss", "mute audio when Moonlight window loses focus");
++    parser.addToggleOption("mute-on-focus-loss", "mute audio when Orbit window loses focus");
+     parser.addToggleOption("background-gamepad", "background gamepad input");
+     parser.addToggleOption("reverse-scroll-direction", "inverted scroll direction");
+     parser.addToggleOption("swap-gamepad-buttons", "swap A/B and X/Y gamepad buttons (Nintendo-style)");
+diff --git a/app/deploy/linux/org.orbitlocal.Orbit.desktop b/app/deploy/linux/org.orbitlocal.Orbit.desktop
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef658d8606525ffdd0290aef9d994642fef03d45
+--- /dev/null
++++ b/app/deploy/linux/org.orbitlocal.Orbit.desktop
+@@ -0,0 +1,9 @@
++[Desktop Entry]
++Name=Orbit
++Comment=Stream games and other applications from another PC running Sunshine or GeForce Experience
++Exec=orbit
++Icon=orbit
++Terminal=false
++Type=Application
++Categories=Qt;Game;Network;RemoteAccess;
++Keywords=nvidia;gamestream;stream;sunshine;remote play;
+diff --git a/app/gui/OrbitWelcome.qml b/app/gui/OrbitWelcome.qml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a02b8b2160a0951e17fcf52b95c25c7e4e354d0c
+--- /dev/null
++++ b/app/gui/OrbitWelcome.qml
+@@ -0,0 +1,80 @@
++import QtQuick 2.15
++import QtQuick.Controls 2.15
++import QtQuick.Layouts 1.15
++import StreamingPreferences 1.0
++
++ColumnLayout {
++    id: welcome
++    spacing: 14
++    signal addRequested()
++
++    Canvas {
++        id: globe
++        Layout.alignment: Qt.AlignHCenter
++        Layout.preferredWidth: Math.min(240, welcome.width * 0.42)
++        Layout.preferredHeight: width * 0.74
++        onPaint: {
++            const ctx = getContext("2d")
++            ctx.reset()
++            ctx.translate(width / 2, height / 2)
++            const radius = Math.min(height * 0.40, width * 0.37)
++            const gradient = ctx.createRadialGradient(-radius / 3, -radius / 3, 0, 0, 0, radius)
++            gradient.addColorStop(0, "#46565c")
++            gradient.addColorStop(1, "#172128")
++            ctx.fillStyle = gradient
++            ctx.beginPath()
++            ctx.arc(0, 0, radius, 0, Math.PI * 2)
++            ctx.fill()
++            ctx.save()
++            ctx.clip()
++            ctx.rotate(0.27)
++            ctx.strokeStyle = "#718689"
++            ctx.lineWidth = 1
++            function meridian(scale) {
++                ctx.save()
++                ctx.scale(scale, 1)
++                ctx.beginPath()
++                ctx.arc(0, 0, radius, 0, Math.PI * 2)
++                ctx.restore()
++                ctx.stroke()
++            }
++            for (const scale of [0.24, 0.62, 1])
++                meridian(scale)
++            for (let latitude = -3; latitude <= 3; ++latitude) {
++                ctx.beginPath()
++                ctx.moveTo(-radius, latitude * radius / 4)
++                ctx.quadraticCurveTo(0, latitude * radius / 4 + radius * 0.27, radius, latitude * radius / 4)
++                ctx.stroke()
++            }
++            ctx.restore()
++            ctx.rotate(-0.38)
++            ctx.scale(1, 0.29)
++            ctx.strokeStyle = "#dfc3a0"
++            ctx.lineWidth = 2
++            ctx.beginPath()
++            ctx.arc(0, 0, radius * 1.36, -0.23, Math.PI + 0.23)
++            ctx.stroke()
++        }
++    }
++    Label {
++        Layout.alignment: Qt.AlignHCenter
++        text: qsTr("Connect to your computer")
++        color: "#f1eee9"
++        font.pixelSize: Math.min(34, Math.max(22, welcome.width / 13))
++        font.weight: Font.DemiBold
++    }
++    Label {
++        Layout.fillWidth: true
++        horizontalAlignment: Text.AlignHCenter
++        wrapMode: Text.WordWrap
++        color: "#c3cbd0"
++        text: StreamingPreferences.enableMdns
++              ? qsTr("Looking for Sunshine hosts on your local network. You can also enter a host address.")
++              : qsTr("Enter the LAN address or private VPN address of your Sunshine host.")
++    }
++    Button {
++        Layout.alignment: Qt.AlignHCenter
++        text: qsTr("Add computer")
++        onClicked: welcome.addRequested()
++    }
++}
+diff --git a/app/gui/PcView.qml b/app/gui/PcView.qml
+index e80135c1506e7030b803bb8a0d3b08b145954e0b..04426ca4ba3a1cc886acacb349fe324385d06f2d 100644
+--- a/app/gui/PcView.qml
++++ b/app/gui/PcView.qml
+@@ -18,7 +18,7 @@ CenteredGridView {
+     topMargin: 20
+     bottomMargin: 5
+     cellWidth: 310; cellHeight: 330;
+-    objectName: qsTr("Computers")
++    objectName: qsTr("Orbit · Computers")
+ 
+     Component.onCompleted: {
+         // Don't show any highlighted item until interacting with them.
+@@ -78,30 +78,14 @@ CenteredGridView {
+         var model = Qt.createQmlObject('import ComputerModel 1.0; ComputerModel {}', parent, '')
+         model.initialize(ComputerManager)
+         model.pairingCompleted.connect(pairingComplete)
+-        model.connectionTestCompleted.connect(testConnectionDialog.connectionTestComplete)
+         return model
+     }
+ 
+-    Row {
++    OrbitWelcome {
+         anchors.centerIn: parent
+-        spacing: 5
++        width: Math.min(parent.width - 36, 630)
+         visible: pcGrid.count === 0
+-
+-        BusyIndicator {
+-            id: searchSpinner
+-            visible: StreamingPreferences.enableMdns
+-            running: visible
+-        }
+-
+-        Label {
+-            height: searchSpinner.height
+-            elide: Label.ElideRight
+-            text: StreamingPreferences.enableMdns ? qsTr("Searching for compatible hosts on your local network...")
+-                                                  : qsTr("Automatic PC discovery is disabled. Add your PC manually.")
+-            font.pointSize: 20
+-            verticalAlignment: Text.AlignVCenter
+-            wrapMode: Text.Wrap
+-        }
++        onAddRequested: addPcDialog.open()
+     }
+ 
+     model: computerModel
+@@ -185,14 +169,6 @@ CenteredGridView {
+                     onTriggered: computerModel.wakeComputer(index)
+                     visible: !model.online && model.wakeable
+                 }
+-                NavigableMenuItem {
+-                    text: qsTr("Test Network")
+-                    onTriggered: {
+-                        computerModel.testConnectionForComputer(index)
+-                        testConnectionDialog.open()
+-                    }
+-                }
+-
+                 NavigableMenuItem {
+                     text: qsTr("Rename PC")
+                     onTriggered: {
+@@ -315,37 +291,6 @@ CenteredGridView {
+         }
+     }
+ 
+-    NavigableMessageDialog {
+-        id: testConnectionDialog
+-        closePolicy: Popup.CloseOnEscape
+-        standardButtons: Dialog.Ok
+-
+-        onAboutToShow: {
+-            testConnectionDialog.text = qsTr("Moonlight is testing your network connection to determine if any required ports are blocked.") + "\n\n" + qsTr("This may take a few seconds…")
+-            showSpinner = true
+-        }
+-
+-        function connectionTestComplete(result, blockedPorts)
+-        {
+-            if (result === -1) {
+-                text = qsTr("The network test could not be performed because none of Moonlight's connection testing servers were reachable from this PC. Check your Internet connection or try again later.")
+-                imageSrc = "qrc:/res/baseline-warning-24px.svg"
+-            }
+-            else if (result === 0) {
+-                text = qsTr("This network does not appear to be blocking Moonlight. If you still have trouble connecting, check your PC's firewall settings.") + "\n\n" + qsTr("If you are trying to stream over the Internet, install the Moonlight Internet Hosting Tool on your gaming PC and run the included Internet Streaming Tester to check your gaming PC's Internet connection.")
+-                imageSrc = "qrc:/res/baseline-check_circle_outline-24px.svg"
+-            }
+-            else {
+-                text = qsTr("Your PC's current network connection seems to be blocking Moonlight. Streaming over the Internet may not work while connected to this network.") + "\n\n" + qsTr("The following network ports were blocked:") + "\n"
+-                text += blockedPorts
+-                imageSrc = "qrc:/res/baseline-error_outline-24px.svg"
+-            }
+-
+-            // Stop showing the spinner and show the image instead
+-            showSpinner = false
+-        }
+-    }
+-
+     NavigableDialog {
+         id: renamePcDialog
+         property string label: qsTr("Enter the new name for this PC:")
+diff --git a/app/gui/SettingsView.qml b/app/gui/SettingsView.qml
+index c119d1556e680770d87f2e80a40e51f08a435844..e71aa2eda74cc6d2766ea39a23dd709e5ecb5c21 100644
+--- a/app/gui/SettingsView.qml
++++ b/app/gui/SettingsView.qml
+@@ -110,6 +110,23 @@ Flickable {
+                 anchors.fill: parent
+                 spacing: 5
+ 
++                Button {
++                    text: qsTr("Orbit Wi-Fi preset · 1440p / 60 FPS")
++                    onClicked: {
++                        StreamingPreferences.width = 2560
++                        StreamingPreferences.height = 1440
++                        StreamingPreferences.fps = 60
++                        StreamingPreferences.bitrateKbps = 40000
++                        StreamingPreferences.videoCodecConfig = 0
++                        StreamingPreferences.videoDecoderSelection = 1
++                        StreamingPreferences.enableVsync = true
++                        StreamingPreferences.framePacing = true
++                        StreamingPreferences.enableHdr = false
++                        StreamingPreferences.save()
++                        window.goBack()
++                    }
++                }
++
+                 Label {
+                     width: parent.width
+                     id: resFPStitle
+@@ -1782,17 +1799,6 @@ Flickable {
+                     }
+                 }
+ 
+-                CheckBox {
+-                    id: detectNetworkBlocking
+-                    width: parent.width
+-                    text: qsTr("Automatically detect blocked connections (Recommended)")
+-                    font.pointSize: 12
+-                    checked: StreamingPreferences.detectNetworkBlocking
+-                    onCheckedChanged: {
+-                        StreamingPreferences.detectNetworkBlocking = checked
+-                    }
+-                }
+-
+                 CheckBox {
+                     id: showPerformanceOverlay
+                     width: parent.width
+diff --git a/app/gui/computermodel.cpp b/app/gui/computermodel.cpp
+index 4e3aae31f0cecaf84e1093ae50d11f3f94a170f1..7feedfe4fd3b596dc9e42cb3e251e874413356e1 100644
+--- a/app/gui/computermodel.cpp
++++ b/app/gui/computermodel.cpp
+@@ -184,35 +184,6 @@ QString ComputerModel::generatePinString()
+     return m_ComputerManager->generatePinString();
+ }
+ 
+-class DeferredTestConnectionTask : public QObject, public QRunnable
+-{
+-    Q_OBJECT
+-public:
+-    void run()
+-    {
+-        unsigned int portTestResult = LiTestClientConnectivity("qt.conntest.moonlight-stream.org", 443, ML_PORT_FLAG_ALL);
+-        if (portTestResult == ML_TEST_RESULT_INCONCLUSIVE) {
+-            emit connectionTestCompleted(-1, QString());
+-        }
+-        else {
+-            char blockedPorts[512];
+-            LiStringifyPortFlags(portTestResult, "\n", blockedPorts, sizeof(blockedPorts));
+-            emit connectionTestCompleted(portTestResult, QString(blockedPorts));
+-        }
+-    }
+-
+-signals:
+-    void connectionTestCompleted(int result, QString blockedPorts);
+-};
+-
+-void ComputerModel::testConnectionForComputer(int)
+-{
+-    DeferredTestConnectionTask* testConnectionTask = new DeferredTestConnectionTask();
+-    QObject::connect(testConnectionTask, &DeferredTestConnectionTask::connectionTestCompleted,
+-                     this, &ComputerModel::connectionTestCompleted);
+-    QThreadPool::globalInstance()->start(testConnectionTask);
+-}
+-
+ void ComputerModel::pairComputer(int computerIndex, QString pin)
+ {
+     Q_ASSERT(computerIndex < m_Computers.count());
+@@ -241,5 +212,3 @@ void ComputerModel::handleComputerStateChanged(NvComputer* computer)
+         emit dataChanged(createIndex(index, 0), createIndex(index, 0));
+     }
+ }
+-
+-#include "computermodel.moc"
+diff --git a/app/gui/computermodel.h b/app/gui/computermodel.h
+index 815cc9a7ef66e50f8c723342b50317c03ea2041a..7b3e0cdec2b17023d1bbe9ad29ac504b0b6c0c5b 100644
+--- a/app/gui/computermodel.h
++++ b/app/gui/computermodel.h
+@@ -37,7 +37,6 @@ public:
+ 
+     Q_INVOKABLE void pairComputer(int computerIndex, QString pin);
+ 
+-    Q_INVOKABLE void testConnectionForComputer(int computerIndex);
+ 
+     Q_INVOKABLE void wakeComputer(int computerIndex);
+ 
+@@ -47,7 +46,6 @@ public:
+ 
+ signals:
+     void pairingCompleted(QVariant error);
+-    void connectionTestCompleted(int result, QString blockedPorts);
+ 
+ private slots:
+     void handleComputerStateChanged(NvComputer* computer);
+diff --git a/app/gui/main.qml b/app/gui/main.qml
+index 84e7d9de2b5a92f368606f9354d578b4ed4410bc..3c47931394f693daf7d949d82df314cc0d834017 100644
+--- a/app/gui/main.qml
++++ b/app/gui/main.qml
+@@ -5,7 +5,6 @@ import QtQuick.Window 2.2
+ import QtQuick.Controls.Material 2.2
+ 
+ import ComputerManager 1.0
+-import AutoUpdateChecker 1.0
+ import StreamingPreferences 1.0
+ import SystemProperties 1.0
+ import SdlGamepadKeyNavigation 1.0
+@@ -20,7 +19,9 @@ ApplicationWindow {
+ 
+     id: window
+     width: 1280
+-    height: 600
++    height: 700
++    title: "Orbit"
++    Material.accent: "#d8bc99"
+ 
+     // This function runs prior to creation of the initial StackView item
+     function doEarlyInit() {
+@@ -28,7 +29,7 @@ ApplicationWindow {
+         // in order to improve contrast between GFE's placeholder box art
+         // and the background of the app grid.
+         if (SystemProperties.usesMaterial3Theme) {
+-            Material.background = "#303030"
++            Material.background = "#13191f"
+         }
+ 
+         SdlGamepadKeyNavigation.enable()
+@@ -243,7 +244,7 @@ ApplicationWindow {
+             id: titleLabel
+             visible: toolBar.width > 700
+             anchors.fill: parent
+-            text: stackView.currentItem.objectName
++            text: stackView.currentItem ? stackView.currentItem.objectName : "Orbit"
+             font.pointSize: 20
+             elide: Label.ElideRight
+             horizontalAlignment: Qt.AlignHCenter
+@@ -282,7 +283,7 @@ ApplicationWindow {
+                 // We need this label to always be visible so it can occupy
+                 // the remaining space in the RowLayout. To "hide" it, we
+                 // just set the text to empty string.
+-                text: !titleLabel.visible ? stackView.currentItem.objectName : ""
++                text: !titleLabel.visible && stackView.currentItem ? stackView.currentItem.objectName : ""
+             }
+ 
+             Label {
+@@ -294,26 +295,6 @@ ApplicationWindow {
+                 verticalAlignment: Qt.AlignVCenter
+             }
+ 
+-            NavigableToolButton {
+-                id: discordButton
+-                visible: SystemProperties.hasBrowser &&
+-                         stackView.currentItem instanceof SettingsView
+-
+-                iconSource: "qrc:/res/discord.svg"
+-
+-                ToolTip.delay: 1000
+-                ToolTip.timeout: 3000
+-                ToolTip.visible: hovered
+-                ToolTip.text: qsTr("Join our community on Discord")
+-
+-                // TODO need to make sure browser is brought to foreground.
+-                onClicked: Qt.openUrlExternally("https://moonlight-stream.org/discord");
+-
+-                Keys.onDownPressed: {
+-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+-                }
+-            }
+-
+             NavigableToolButton {
+                 id: addPcButton
+                 visible: stackView.currentItem instanceof PcView
+@@ -340,44 +321,6 @@ ApplicationWindow {
+                 }
+             }
+ 
+-            NavigableToolButton {
+-                property string browserUrl: ""
+-
+-                id: updateButton
+-
+-                iconSource: "qrc:/res/update.svg"
+-
+-                ToolTip.delay: 1000
+-                ToolTip.timeout: 3000
+-                ToolTip.visible: hovered || visible
+-
+-                // Invisible until we get a callback notifying us that
+-                // an update is available
+-                visible: false
+-
+-                onClicked: {
+-                    if (SystemProperties.hasBrowser) {
+-                        Qt.openUrlExternally(browserUrl);
+-                    }
+-                }
+-
+-                function updateAvailable(version, url)
+-                {
+-                    ToolTip.text = qsTr("Update available for Moonlight: Version %1").arg(version)
+-                    updateButton.browserUrl = url
+-                    updateButton.visible = true
+-                }
+-
+-                Component.onCompleted: {
+-                    AutoUpdateChecker.onUpdateAvailable.connect(updateAvailable)
+-                    AutoUpdateChecker.start()
+-                }
+-
+-                Keys.onDownPressed: {
+-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+-                }
+-            }
+-
+             NavigableToolButton {
+                 id: helpButton
+                 visible: SystemProperties.hasBrowser
+diff --git a/app/main.cpp b/app/main.cpp
+index 2b701d71f6203cda10d2fc39b054fa78701ef971..ddd58daced41edb4d8e6a01c16388600b3e10a00 100644
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -1,4 +1,8 @@
+ #include <QGuiApplication>
++#ifdef Q_OS_UNIX
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
+ #include <QStyleHints>
+ #include <QQmlApplicationEngine>
+ #include <QQmlContext>
+@@ -48,7 +52,6 @@
+ #include "utils.h"
+ #include "gui/computermodel.h"
+ #include "gui/appmodel.h"
+-#include "backend/autoupdatechecker.h"
+ #include "backend/computermanager.h"
+ #include "backend/systemproperties.h"
+ #include "streaming/session.h"
+@@ -420,6 +423,10 @@ void configureSignalHandlers()
+ 
+ int main(int argc, char *argv[])
+ {
++#ifdef Q_OS_UNIX
++    // Pairing keys, session names and diagnostic logs are private to this account.
++    ::umask(0077);
++#endif
+     SDL_SetMainReady();
+ 
+     // Set the app version for the QCommandLineParser's showVersion() command
+@@ -428,22 +435,30 @@ int main(int argc, char *argv[])
+     // Set these here to allow us to use the default QSettings constructor.
+     // These also ensure that our cache directory is named correctly. As such,
+     // it is critical that these be called before Path::initialize().
+-    QCoreApplication::setOrganizationName("Moonlight Game Streaming Project");
+-    QCoreApplication::setOrganizationDomain("moonlight-stream.com");
+-    QCoreApplication::setApplicationName("Moonlight");
++    QCoreApplication::setOrganizationName("Orbit Local");
++    QCoreApplication::setOrganizationDomain("orbitlocal.org");
++    QCoreApplication::setApplicationName("Orbit");
+ 
+-    if (QFile(QDir::currentPath() + "/portable.dat").exists()) {
++    QString profile;
++    if (qEnvironmentVariableIsSet("ORBIT_PROFILE_DIR")) {
++#ifdef Q_OS_UNIX
++        profile = qEnvironmentVariable("ORBIT_PROFILE_DIR");
++        struct stat info;
++        const auto encoded = QFile::encodeName(profile);
++        if (!QDir::isAbsolutePath(profile) || ::lstat(encoded.constData(), &info) != 0 ||
++                !S_ISDIR(info.st_mode) || info.st_uid != ::geteuid() || (info.st_mode & 0777) != 0700) {
++            fprintf(stderr, "ORBIT_PROFILE_DIR must be an existing owner-only directory (mode 0700).\n");
++            return 2;
++        }
+         QSettings::setDefaultFormat(QSettings::IniFormat);
+-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, QDir::currentPath());
+-        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, QDir::currentPath());
+-
+-        // Initialize paths for portable mode
+-        Path::initialize(true);
+-    }
+-    else {
+-        // Initialize paths for standard installation
+-        Path::initialize(false);
++        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, profile);
++        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, profile);
++#else
++        fprintf(stderr, "ORBIT_PROFILE_DIR is supported on macOS and Linux.\n");
++        return 2;
++#endif
+     }
++    Path::initialize(profile);
+ 
+     // Override the default QML cache directory with the one we chose
+     if (qEnvironmentVariableIsEmpty("QML_DISK_CACHE_PATH")) {
+@@ -464,8 +479,8 @@ int main(int argc, char *argv[])
+     if (IS_UNSPECIFIED_HANDLE(oldConErr))
+ #endif
+     {
+-        s_LoggerFile = new QFile(tempDir.filePath(QString("Moonlight-%1.log").arg(QDateTime::currentSecsSinceEpoch())));
+-        if (s_LoggerFile->open(QIODevice::WriteOnly | QIODevice::Text)) {
++        s_LoggerFile = new QFile(tempDir.filePath(QString("Orbit-%1-%2.log").arg(QDateTime::currentMSecsSinceEpoch()).arg(QCoreApplication::applicationPid())));
++        if (s_LoggerFile->open(QIODevice::NewOnly | QIODevice::WriteOnly | QIODevice::Text)) {
+             QTextStream(stderr) << "Redirecting log output to " << s_LoggerFile->fileName() << Qt::endl;
+             s_LoggerStream.setDevice(s_LoggerFile);
+         }
+@@ -486,18 +501,18 @@ int main(int argc, char *argv[])
+     SDL_LogSetOutputFunction(sdlLogToDiskHandler, nullptr);
+ #endif
+     qInstallMessageHandler(qtLogToDiskHandler);
++    atexit([]() { qInstallMessageHandler(nullptr); });
+ #ifdef HAVE_FFMPEG
+     av_log_set_callback(ffmpegLogToDiskHandler);
+ #endif
+ 
+ #ifdef Q_OS_WIN32
+-    // Create a crash dump when we crash on Windows
+-    SetUnhandledExceptionFilter(UnhandledExceptionHandler);
++
+ #endif
+ 
+ #ifdef LOG_TO_FILE
+     // Prune the oldest existing logs if there are more than 10
+-    QStringList existingLogNames = tempDir.entryList(QStringList("Moonlight-*.log"), QDir::NoFilter, QDir::SortFlag::Time);
++    QStringList existingLogNames = tempDir.entryList(QStringList("Orbit-*.log"), QDir::NoFilter, QDir::SortFlag::Time);
+     for (int i = 10; i < existingLogNames.size(); i++) {
+         qInfo() << "Removing old log file:" << existingLogNames.at(i);
+         QFile(tempDir.filePath(existingLogNames.at(i))).remove();
+@@ -922,7 +937,7 @@ int main(int argc, char *argv[])
+ #ifndef Q_OS_DARWIN
+     // Set the window icon except on macOS where we want to keep the
+     // modified macOS 11 style rounded corner icon.
+-    app.setWindowIcon(QIcon(":/res/moonlight.svg"));
++    app.setWindowIcon(QIcon(":/res/orbit.svg"));
+ #endif
+ 
+     // This is necessary to show our icon correctly on Wayland
+@@ -939,11 +954,6 @@ int main(int argc, char *argv[])
+                                               [](QQmlEngine* qmlEngine, QJSEngine*) -> QObject* {
+                                                   return new ComputerManager(StreamingPreferences::get(qmlEngine));
+                                               });
+-    qmlRegisterSingletonType<AutoUpdateChecker>("AutoUpdateChecker", 1, 0,
+-                                                "AutoUpdateChecker",
+-                                                [](QQmlEngine*, QJSEngine*) -> QObject* {
+-                                                    return new AutoUpdateChecker();
+-                                                });
+     qmlRegisterSingletonType<SystemProperties>("SystemProperties", 1, 0,
+                                                "SystemProperties",
+                                                [](QQmlEngine*, QJSEngine*) -> QObject* {
+diff --git a/app/orbitstreamsettings.h b/app/orbitstreamsettings.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..75c7900df383d708a589457c770dea1d492c84d0
+--- /dev/null
++++ b/app/orbitstreamsettings.h
+@@ -0,0 +1,12 @@
++// SPDX-License-Identifier: GPL-3.0-only
++#pragma once
++// Corrupt persisted modes must never reach the encoder. Keep valid custom
++// dimensions and high refresh rates; hardware capability checks remain separate.
++inline void orbitRepairStreamMode(int& width,int& height,int& fps) {
++    if (width < 256 || width > 16384 || height < 256 || height > 16384) {
++        width = 1920;
++        height = 1080;
++        fps = 60;
++    }
++    if (fps < 1 || fps > 1000) fps = 60;
++}
+diff --git a/app/orbitstreamstatus.h b/app/orbitstreamstatus.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..01812fe2c1545875fc795218d309147cbf6af48d
+--- /dev/null
++++ b/app/orbitstreamstatus.h
+@@ -0,0 +1,91 @@
++#pragma once
++
++#include <QCoreApplication>
++#include <QDir>
++#include <QElapsedTimer>
++#include <QFile>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QLocalServer>
++#include <QLocalSocket>
++#include <QStandardPaths>
++#include <QThread>
++#include <cerrno>
++#include <memory>
++#include <sys/stat.h>
++#include <unistd.h>
++
++// SDL owns the GUI thread during playback. Serve only read-only stream state
++// on a private Unix socket until the native session goes out of scope.
++class OrbitStreamStatus final : public QThread
++{
++public:
++    OrbitStreamStatus(const QString& host, const QString& address,
++                      const QString& cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation))
++        : m_Cache(cache),
++          m_Status(QJsonDocument(QJsonObject{{"host", host}, {"address", address}})
++                       .toJson(QJsonDocument::Compact) + '\n')
++    {
++        start();
++    }
++
++    ~OrbitStreamStatus() override
++    {
++        requestInterruption();
++        wait();
++    }
++
++private:
++    static bool ownedDirectory(const QString& directory, mode_t forbidden)
++    {
++        const QByteArray path = QFile::encodeName(directory);
++        if (::mkdir(path.constData(), 0700) != 0 && errno != EEXIST)
++            return false;
++        struct stat info;
++        return ::lstat(path.constData(), &info) == 0 && S_ISDIR(info.st_mode)
++                && info.st_uid == ::geteuid() && (info.st_mode & forbidden) == 0;
++    }
++
++    void run() override
++    {
++        const auto orbit = m_Cache + "/orbit";
++        const auto sessions = orbit + "/sessions";
++        if (m_Cache.isEmpty() || !QDir().mkpath(m_Cache)
++                || !ownedDirectory(orbit, 0022) || !ownedDirectory(sessions, 0077))
++            return;
++
++        const auto path = sessions + "/stream-" + QString::number(QCoreApplication::applicationPid());
++        const auto encoded = QFile::encodeName(path);
++        struct stat stale;
++        if (::lstat(encoded.constData(), &stale) == 0) {
++            if (!S_ISSOCK(stale.st_mode) || stale.st_uid != ::geteuid() || ::unlink(encoded.constData()) != 0)
++                return;
++        }
++        QLocalServer server;
++        server.setSocketOptions(QLocalServer::UserAccessOption);
++        if (!server.listen(path) || ::chmod(encoded.constData(), 0600) != 0)
++            return;
++        while (!isInterruptionRequested()) {
++            if (!server.waitForNewConnection(150))
++                continue;
++            std::unique_ptr<QLocalSocket> client(server.nextPendingConnection());
++            if (!client)
++                continue;
++            client->setReadBufferSize(8);
++            QElapsedTimer elapsed;
++            elapsed.start();
++            while (!client->canReadLine() && client->bytesAvailable() < 8) {
++                const int remaining = 250 - int(elapsed.elapsed());
++                if (remaining <= 0 || !client->waitForReadyRead(remaining))
++                    break;
++            }
++            if (client->readLine(8) == "status\n") {
++                client->write(m_Status);
++                client->waitForBytesWritten(200);
++            }
++        }
++    }
++
++    const QString m_Cache;
++    const QByteArray m_Status;
++};
+diff --git a/app/path.cpp b/app/path.cpp
+index fd3ddd7c4656b96357091a95008940d53888602c..1ff7505ca4bc1c0e660a4c51c7ac204cd9d25e12 100644
+--- a/app/path.cpp
++++ b/app/path.cpp
+@@ -2,6 +2,9 @@
+ 
+ #include <QtDebug>
+ #include <QDir>
++#ifdef Q_OS_UNIX
++#include <unistd.h>
++#endif
+ #include <QStandardPaths>
+ #include <QSettings>
+ #include <QCoreApplication>
+@@ -75,13 +78,6 @@ QString Path::getDataFilePath(QString fileName)
+         return candidatePath;
+     }
+ 
+-    // Check the current directory
+-    candidatePath = QDir(QDir::currentPath()).absoluteFilePath(fileName);
+-    if (QFile::exists(candidatePath)) {
+-        qInfo() << "Found" << fileName << "at" << candidatePath;
+-        return candidatePath;
+-    }
+-
+     // Now check the data directories (for Linux, in particular)
+     candidatePath = QStandardPaths::locate(QStandardPaths::AppDataLocation, fileName);
+     if (!candidatePath.isEmpty() && QFile::exists(candidatePath)) {
+@@ -102,27 +98,22 @@ QString Path::getDataFilePath(QString fileName)
+     return QString(candidatePath);
+ }
+ 
+-void Path::initialize(bool portable)
++void Path::initialize(const QString& profile)
+ {
+-    if (portable) {
+-        s_LogDir = QDir::currentPath();
+-        s_BoxArtCacheDir = QDir::currentPath() + "/boxart";
+-        s_QmlCacheDir = QDir::currentPath() + "/qmlcache";
+-
+-        // In order for the If-Modified-Since logic to work in MappingFetcher,
+-        // the cache directory must be different than the current directory.
+-        s_CacheDir = QDir::currentPath() + "/cache";
+-    }
+-    else {
+-#ifdef Q_OS_DARWIN
+-        // On macOS, $TMPDIR is some random folder under /var/folders/ that nobody can
+-        // easily find, so use the system's global tmp directory instead.
+-        s_LogDir = "/tmp";
+-#else
+-        s_LogDir = QDir::tempPath();
++    const QString data = profile.isEmpty()
++        ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
++        : profile;
++    s_CacheDir = profile.isEmpty()
++        ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
++        : QDir(profile).filePath("cache");
++    s_BoxArtCacheDir = QDir(s_CacheDir).filePath("boxart");
++    s_QmlCacheDir = QDir(s_CacheDir).filePath("qmlcache");
++    s_LogDir = QDir(data).filePath("logs");
++    if (data.isEmpty() || !QDir().mkpath(s_LogDir) || QFileInfo(s_LogDir).isSymLink())
++        qFatal("Unable to create the Orbit log directory.");
++#ifdef Q_OS_UNIX
++    if (QFileInfo(s_LogDir).ownerId() != ::geteuid() ||
++            !QFile::setPermissions(s_LogDir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
++        qFatal("Unable to secure the Orbit log directory.");
+ #endif
+-        s_CacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+-        s_BoxArtCacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/boxart";
+-        s_QmlCacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/qmlcache";
+-    }
+ }
+diff --git a/app/path.h b/app/path.h
+index fcb5a20ad6c3ffcce2a9956ad49a23f5ec66041a..13afc26cb18c725204130f5b4576d21b62d05bae 100644
+--- a/app/path.h
++++ b/app/path.h
+@@ -18,7 +18,7 @@ public:
+     // Only safe to use directly for Qt classes
+     static QString getDataFilePath(QString fileName);
+ 
+-    static void initialize(bool portable);
++    static void initialize(const QString& profile);
+ 
+ private:
+     static QString s_CacheDir;
+diff --git a/app/presentationtiming.h b/app/presentationtiming.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..50881e6b300c0f6880a2907685e33a459933a749
+--- /dev/null
++++ b/app/presentationtiming.h
+@@ -0,0 +1,109 @@
++#pragma once
++
++#include <cstdint>
++#include <mutex>
++#include <utility>
++
++// Per-render-iteration CPU wait timing, not GPU execution or physical scanout.
++// Read and drained on the renderer thread; VIDEO_STATS owns window aggregation.
++struct PresentationWaitTiming {
++    uint64_t swapUs = 0;
++    uint64_t acquireUs = 0;
++    uint64_t drawableUs = 0;
++    uint64_t samples = 0;
++
++    uint64_t totalUs() const { return swapUs + acquireUs + drawableUs; }
++    PresentationWaitTiming& operator+=(const PresentationWaitTiming& other) {
++        swapUs += other.swapUs;
++        acquireUs += other.acquireUs;
++        drawableUs += other.drawableUs;
++        samples += other.samples;
++        return *this;
++    }
++    PresentationWaitTiming take() {
++        auto result = *this;
++        *this = {};
++        return result;
++    }
++};
++
++// Successful submission to the graphics API is not physical scanout. Unknown
++// is retained for renderers that have not implemented outcome reporting.
++enum class RenderSubmissionOutcome { Unknown, Submitted, Rejected };
++struct RenderSubmissionCounts {
++    uint64_t submitted = 0;
++    uint64_t rejected = 0;
++    uint64_t unknown = 0;
++    void record(RenderSubmissionOutcome outcome) {
++        if (outcome == RenderSubmissionOutcome::Submitted) ++submitted;
++        else if (outcome == RenderSubmissionOutcome::Rejected) ++rejected;
++        else ++unknown;
++    }
++    RenderSubmissionCounts& operator+=(const RenderSubmissionCounts& other) {
++        submitted += other.submitted; rejected += other.rejected; unknown += other.unknown;
++        return *this;
++    }
++};
++class RenderSubmissionState {
++public:
++    // All early returns after begin() must report rejection, never stale success.
++    void begin() { outcome = RenderSubmissionOutcome::Rejected; }
++    void complete(bool rendered, bool submitted) {
++        outcome = rendered && submitted ? RenderSubmissionOutcome::Submitted : RenderSubmissionOutcome::Rejected;
++    }
++    RenderSubmissionOutcome last() const { return outcome; }
++private:
++    RenderSubmissionOutcome outcome = RenderSubmissionOutcome::Unknown;
++};
++
++struct PresentationDiagnostics {
++    PresentationWaitTiming wait;
++    RenderSubmissionCounts submissions;
++    uint64_t queueOverflowDrops = 0;
++};
++
++// Lives in Pacer, never in VIDEO_STATS (which is copied/reset as a POD).
++// A single drain transfers a complete window to the decoder thread, without
++// renderer writes racing its snapshot or reset. This lock is never held while
++// waiting for a drawable, rendering, freeing a frame or acquiring a queue lock.
++class PresentationDiagnosticsCollector {
++public:
++    void recordWait(const PresentationWaitTiming& timing) {
++        std::lock_guard<std::mutex> guard(mutex);
++        pending.wait += timing;
++    }
++    void recordQueueOverflow() {
++        std::lock_guard<std::mutex> guard(mutex);
++        ++pending.queueOverflowDrops;
++    }
++    void recordSubmission(RenderSubmissionOutcome outcome) {
++        std::lock_guard<std::mutex> guard(mutex);
++        pending.submissions.record(outcome);
++    }
++    PresentationDiagnostics take() {
++        std::lock_guard<std::mutex> guard(mutex);
++        const auto result = pending;
++        pending = {};
++        return result;
++    }
++private:
++    std::mutex mutex;
++    PresentationDiagnostics pending;
++};
++
++// Scope timing preserves the operation's return value and accounts for early
++// failure/exception paths. Production supplies LiGetMicroseconds (monotonic).
++template<class Work, class Clock>
++decltype(auto) measurePresentationWait(uint64_t& elapsed, Work&& work, Clock&& clock) {
++    const auto start = clock();
++    struct Finish {
++        uint64_t& elapsed;
++        Clock& clock;
++        uint64_t start;
++        ~Finish() {
++            const auto end = clock();
++            if (end >= start) elapsed += end - start;
++        }
++    } finish{elapsed, clock, static_cast<uint64_t>(start)};
++    return std::forward<Work>(work)();
++}
+diff --git a/app/qml.qrc b/app/qml.qrc
+index 5c2c369fb93720fe5f609c46ab67caa6633398fb..acda7fe1840fe0d5266f78d4461b4a6b2b520a1d 100644
+--- a/app/qml.qrc
++++ b/app/qml.qrc
+@@ -2,6 +2,7 @@
+     <qresource prefix="/">
+         <file>gui/main.qml</file>
+         <file>gui/PcView.qml</file>
++        <file>gui/OrbitWelcome.qml</file>
+         <file>gui/AppView.qml</file>
+         <file>gui/SettingsView.qml</file>
+         <file>gui/StreamSegue.qml</file>
+diff --git a/app/res/orbit.svg b/app/res/orbit.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..3dbe4cacf6cc2a2792df7f6dde4bab049e630850
+--- /dev/null
++++ b/app/res/orbit.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#15171c"/><circle cx="20" cy="20" r="10" fill="none" stroke="#e2e5ee" stroke-width="4"/><ellipse cx="20" cy="20" rx="17" ry="6" transform="rotate(-35 20 20)" fill="none" stroke="#e2e5ee" stroke-width="2"/></svg>
+diff --git a/app/resources.qrc b/app/resources.qrc
+index 04b71edc3076a31601251a4805d857611ba26f49..88c6d2be0e9a8139b4639b0cd645a513aadb1148 100644
+--- a/app/resources.qrc
++++ b/app/resources.qrc
+@@ -13,6 +13,7 @@
+         <file>res/arrow_left.svg</file>
+         <file>res/question_mark.svg</file>
+         <file>res/moonlight.svg</file>
++        <file>res/orbit.svg</file>
+         <file>res/update.svg</file>
+         <file>res/baseline-help_outline-24px.svg</file>
+         <file>res/baseline-error_outline-24px.svg</file>
+diff --git a/app/settings/compatfetcher.cpp b/app/settings/compatfetcher.cpp
+index 9882d7089ac07abcb6c9ce872ebb82f1519466cd..44e8cd2408e42e5f640164126e8a55ddeaa76a7d 100644
+--- a/app/settings/compatfetcher.cpp
++++ b/app/settings/compatfetcher.cpp
+@@ -1,55 +1,11 @@
+ #include "compatfetcher.h"
+-#include "path.h"
+ 
+-#include <QNetworkReply>
++#include <QDebug>
+ #include <QSettings>
+ 
+ #define COMPAT_VERSION "v1"
+ #define COMPAT_KEY "latestsupportedversion-"
+ 
+-CompatFetcher::CompatFetcher(QObject *parent) :
+-    QObject(parent)
+-{
+-    m_Nam = new QNetworkAccessManager(this);
+-
+-    // Never communicate over HTTP
+-    m_Nam->setStrictTransportSecurityEnabled(true);
+-
+-    // Allow HTTP redirects
+-    m_Nam->setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
+-
+-    connect(m_Nam, &QNetworkAccessManager::finished,
+-            this, &CompatFetcher::handleCompatInfoFetched);
+-}
+-
+-void CompatFetcher::start()
+-{
+-    if (!m_Nam) {
+-        Q_ASSERT(m_Nam);
+-        return;
+-    }
+-
+-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0) && QT_VERSION < QT_VERSION_CHECK(5, 15, 1) && !defined(QT_NO_BEARERMANAGEMENT)
+-    // HACK: Set network accessibility to work around QTBUG-80947 (introduced in Qt 5.14.0 and fixed in Qt 5.15.1)
+-    QT_WARNING_PUSH
+-    QT_WARNING_DISABLE_DEPRECATED
+-    m_Nam->setNetworkAccessible(QNetworkAccessManager::Accessible);
+-    QT_WARNING_POP
+-#endif
+-
+-    QUrl url("https://moonlight-stream.org/compatibility/" COMPAT_VERSION);
+-    QNetworkRequest request(url);
+-
+-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+-    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, true);
+-#else
+-    request.setAttribute(QNetworkRequest::HTTP2AllowedAttribute, true);
+-#endif
+-
+-    // We'll get a callback when this is finished
+-    m_Nam->get(request);
+-}
+-
+ bool CompatFetcher::isGfeVersionSupported(QString gfeVersion)
+ {
+     QSettings settings;
+@@ -120,29 +76,3 @@ bool CompatFetcher::isGfeVersionSupported(QString gfeVersion)
+         }
+     }
+ }
+-
+-void CompatFetcher::handleCompatInfoFetched(QNetworkReply* reply)
+-{
+-    Q_ASSERT(reply->isFinished());
+-
+-    // Delete the QNetworkAccessManager to free resources and
+-    // prevent the bearer plugin from polling in the background.
+-    m_Nam->deleteLater();
+-    m_Nam = nullptr;
+-
+-    if (reply->error() == QNetworkReply::NoError) {
+-        // Queue the reply for deletion
+-        reply->deleteLater();
+-
+-        QString version = QString(reply->readAll()).trimmed();
+-
+-        QSettings settings;
+-        settings.setValue(COMPAT_KEY COMPAT_VERSION, version);
+-
+-        qInfo() << "Latest supported GFE server:" << version;
+-    }
+-    else {
+-        qWarning() << "Failed to download latest compatibility data:" << reply->error();
+-        reply->deleteLater();
+-    }
+-}
+diff --git a/app/settings/compatfetcher.h b/app/settings/compatfetcher.h
+index b548e7d4d6190dd989ece9ac58140976e6201521..ff50ed8d0286d76d5c8c0c66e8e5346f1cebb1f3 100644
+--- a/app/settings/compatfetcher.h
++++ b/app/settings/compatfetcher.h
+@@ -1,22 +1,9 @@
+ #pragma once
+ 
+-#include <QObject>
+-#include <QNetworkAccessManager>
++#include <QString>
+ 
+-class CompatFetcher : public QObject
++class CompatFetcher
+ {
+-    Q_OBJECT
+-
+ public:
+-    explicit CompatFetcher(QObject *parent = nullptr);
+-
+-    void start();
+-
+     static bool isGfeVersionSupported(QString gfeVersion);
+-
+-private slots:
+-    void handleCompatInfoFetched(QNetworkReply* reply);
+-
+-private:
+-    QNetworkAccessManager* m_Nam;
+ };
+diff --git a/app/settings/mappingfetcher.cpp b/app/settings/mappingfetcher.cpp
+deleted file mode 100644
+index 4fa5756da38bc5319017c663c5d7b933ba8f3fb4..0000000000000000000000000000000000000000
+--- a/app/settings/mappingfetcher.cpp
++++ /dev/null
+@@ -1,102 +0,0 @@
+-#include "mappingfetcher.h"
+-#include "path.h"
+-
+-#include <QNetworkReply>
+-
+-MappingFetcher::MappingFetcher(QObject *parent) :
+-    QObject(parent)
+-{
+-    m_Nam = new QNetworkAccessManager(this);
+-
+-    // Never communicate over HTTP
+-    m_Nam->setStrictTransportSecurityEnabled(true);
+-
+-    // Allow HTTP redirects
+-    m_Nam->setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
+-
+-    connect(m_Nam, &QNetworkAccessManager::finished,
+-            this, &MappingFetcher::handleMappingListFetched);
+-}
+-
+-void MappingFetcher::start()
+-{
+-    if (!m_Nam) {
+-        Q_ASSERT(m_Nam);
+-        return;
+-    }
+-
+-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0) && QT_VERSION < QT_VERSION_CHECK(5, 15, 1) && !defined(QT_NO_BEARERMANAGEMENT)
+-    // HACK: Set network accessibility to work around QTBUG-80947 (introduced in Qt 5.14.0 and fixed in Qt 5.15.1)
+-    QT_WARNING_PUSH
+-    QT_WARNING_DISABLE_DEPRECATED
+-    m_Nam->setNetworkAccessible(QNetworkAccessManager::Accessible);
+-    QT_WARNING_POP
+-#endif
+-
+-    QUrl url("https://moonlight-stream.org/SDL_GameControllerDB/gamecontrollerdb.txt");
+-    QNetworkRequest request(url);
+-
+-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+-    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, true);
+-#else
+-    request.setAttribute(QNetworkRequest::HTTP2AllowedAttribute, true);
+-#endif
+-
+-    // Qt 5.12 introduced QNetworkRequest::IfModifiedSinceHeader. We _could_ implement it
+-    // by hand (including QDateTime conversion to the correct string form) for earlier Qt
+-    // versions, but that's a pain and this is just an optimization anyway. We'll do a bit
+-    // of extra work on those legacy Qt versions by fetching the GCDB each time we launch.
+-#if QT_VERSION >= QT_VERSION_CHECK(5, 12, 0)
+-    // Only download the file if it's newer than what we have
+-    QFileInfo existingFileInfo = Path::getCacheFileInfo("gamecontrollerdb.txt");
+-    if (existingFileInfo.exists()) {
+-        // Make sure the cached file looks reasonable. It should have some data and
+-        // the last modified time should not be in the future.
+-        QDateTime lastModifiedTime = existingFileInfo.lastModified().toUTC();
+-        if (existingFileInfo.size() > 0 && lastModifiedTime <= QDateTime::currentDateTimeUtc()) {
+-            request.setHeader(QNetworkRequest::IfModifiedSinceHeader, existingFileInfo.lastModified().toUTC());
+-        }
+-        else {
+-            Path::deleteCacheFile("gamecontrollerdb.txt");
+-        }
+-    }
+-#endif
+-
+-    // We'll get a callback when this is finished
+-    m_Nam->get(request);
+-}
+-
+-void MappingFetcher::handleMappingListFetched(QNetworkReply* reply)
+-{
+-    Q_ASSERT(reply->isFinished());
+-
+-    // Delete the QNetworkAccessManager to free resources and
+-    // prevent the bearer plugin from polling in the background.
+-    m_Nam->deleteLater();
+-    m_Nam = nullptr;
+-
+-    if (reply->error() == QNetworkReply::NoError) {
+-        // Queue the reply for deletion
+-        reply->deleteLater();
+-
+-        // If we get a 304 back, Qt will happily just tell us our request was
+-        // successful and let us try to write our empty response to disk. Check
+-        // the status code directly to prevent this.
+-        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute) == 304) {
+-            qInfo() << "Gamepad mappings are up to date";
+-        }
+-        else {
+-            // Update the cached data on disk for next call to applyMappings()
+-            QByteArray data = reply->readAll();
+-            if (!data.isEmpty()) {
+-                Path::writeCacheFile("gamecontrollerdb.txt", data);
+-            }
+-
+-            qInfo() << "Downloaded updated gamepad mappings";
+-        }
+-    }
+-    else {
+-        qWarning() << "Failed to download updated gamepad mappings:" << reply->error();
+-        reply->deleteLater();
+-    }
+-}
+diff --git a/app/settings/mappingfetcher.h b/app/settings/mappingfetcher.h
+deleted file mode 100644
+index c3bcfdfc0657b75b2ddb39174e15a5dacd297abb..0000000000000000000000000000000000000000
+--- a/app/settings/mappingfetcher.h
++++ /dev/null
+@@ -1,20 +0,0 @@
+-#pragma once
+-
+-#include <QObject>
+-#include <QNetworkAccessManager>
+-
+-class MappingFetcher : public QObject
+-{
+-    Q_OBJECT
+-
+-public:
+-    explicit MappingFetcher(QObject *parent = nullptr);
+-
+-    void start();
+-
+-private slots:
+-    void handleMappingListFetched(QNetworkReply* reply);
+-
+-private:
+-    QNetworkAccessManager* m_Nam;
+-};
+diff --git a/app/settings/mappingmanager.cpp b/app/settings/mappingmanager.cpp
+index e6b5f53f25281d1a4d9f4dc3fa90f35d607e2d92..209eecfec76650b162df8de26e80ac6ad127b4ab 100644
+--- a/app/settings/mappingmanager.cpp
++++ b/app/settings/mappingmanager.cpp
+@@ -10,18 +10,11 @@
+ #define SER_GUID "guid"
+ #define SER_MAPPING "mapping"
+ 
+-MappingFetcher* MappingManager::s_MappingFetcher;
+ 
+ MappingManager::MappingManager()
+ {
+     QSettings settings;
+ 
+-    // Load updated mappings from the Internet once per Moonlight launch
+-    if (s_MappingFetcher == nullptr) {
+-        s_MappingFetcher = new MappingFetcher();
+-        s_MappingFetcher->start();
+-    }
+-
+     // First load existing saved mappings. This ensures the user's
+     // hints can always override the old data.
+     int mappingCount = settings.beginReadArray(SER_GAMEPADMAPPING);
+diff --git a/app/settings/mappingmanager.h b/app/settings/mappingmanager.h
+index c04da389e92cb4374794b93f509f8550fc7b83b6..0f0a421c05513f4921bc498720a2b40bebe1fd28 100644
+--- a/app/settings/mappingmanager.h
++++ b/app/settings/mappingmanager.h
+@@ -1,7 +1,5 @@
+ #pragma once
+ 
+-#include "mappingfetcher.h"
+-
+ #include <QSettings>
+ 
+ class SdlGamepadMapping
+@@ -73,6 +71,6 @@ public:
+ private:
+     QMap<QString, SdlGamepadMapping> m_Mappings;
+ 
+-    static MappingFetcher* s_MappingFetcher;
++
+ };
+ 
+diff --git a/app/settings/streamingpreferences.cpp b/app/settings/streamingpreferences.cpp
+index 6d143af629f13a3a10daef750f00d8c113ae5a46..1a7b314a00835b4a23d13a331c6fd8f8e15a6d6c 100644
+--- a/app/settings/streamingpreferences.cpp
++++ b/app/settings/streamingpreferences.cpp
+@@ -1,4 +1,5 @@
+ #include "streamingpreferences.h"
++#include "orbitstreamsettings.h"
+ #include "utils.h"
+ 
+ #include <QSettings>
+@@ -125,6 +126,7 @@ void StreamingPreferences::reload()
+     width = settings.value(SER_WIDTH, 1920).toInt();
+     height = settings.value(SER_HEIGHT, 1080).toInt();
+     fps = settings.value(SER_FPS, 60).toInt();
++    orbitRepairStreamMode(width, height, fps);
+     enableYUV444 = settings.value(SER_YUV444, false).toBool();
+     bitrateKbps = settings.value(SER_BITRATE, getDefaultBitrate(width, height, fps, enableYUV444)).toInt();
+     unlockBitrate = settings.value(SER_UNLOCK_BITRATE, false).toBool();
+@@ -321,6 +323,7 @@ QString StreamingPreferences::getSuffixFromLanguage(StreamingPreferences::Langua
+ 
+ void StreamingPreferences::save()
+ {
++    orbitRepairStreamMode(width, height, fps);
+     QSettings settings;
+ 
+     settings.setValue(SER_WIDTH, width);
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index 40c1e59c8c06b5a4c87079b2275943491b28c7c7..a8f17dda34c5d9095e4612a9f6cc259858638226 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -1,4 +1,7 @@
+ #include "session.h"
++#ifdef Q_OS_UNIX
++#include "orbitstreamstatus.h"
++#endif
+ #include "settings/streamingpreferences.h"
+ #include "streaming/streamutils.h"
+ #include "backend/richpresencemanager.h"
+@@ -45,7 +48,6 @@
+ #include <QQuickOpenGLUtils>
+ #endif
+ 
+-#define CONN_TEST_SERVER "qt.conntest.moonlight-stream.org"
+ 
+ CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
+     Session::clStageStarting,
+@@ -76,9 +78,7 @@ void Session::clStageStarting(int stage)
+ 
+ void Session::clStageFailed(int stage, int errorCode)
+ {
+-    // Perform the port test now, while we're on the async connection thread and not blocking the UI.
+     unsigned int portFlags = LiGetPortFlagsFromStage(stage);
+-    s_ActiveSession->m_PortTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
+ 
+     char failingPorts[128];
+     LiStringifyPortFlags(portFlags, ", ", failingPorts, sizeof(failingPorts));
+@@ -88,7 +88,6 @@ void Session::clStageFailed(int stage, int errorCode)
+ void Session::clConnectionTerminated(int errorCode)
+ {
+     unsigned int portFlags = LiGetPortFlagsFromTerminationErrorCode(errorCode);
+-    s_ActiveSession->m_PortTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
+ 
+     // Display the termination dialog if this was not intended
+     switch (errorCode) {
+@@ -1843,7 +1842,7 @@ void Session::exec()
+ #ifdef Q_OS_DARWIN
+     std::string windowName = QString(m_Computer->name).toStdString();
+ #else
+-    std::string windowName = QString(m_Computer->name + " - Moonlight").toStdString();
++    std::string windowName = QString(m_Computer->name + " - Orbit").toStdString();
+ #endif
+ 
+     m_Window = SDL_CreateWindow(windowName.c_str(),
+@@ -1878,7 +1877,7 @@ void Session::exec()
+ 
+     m_InputHandler->setWindow(m_Window);
+ 
+-    QSvgRenderer svgIconRenderer(QString(":/res/moonlight.svg"));
++    QSvgRenderer svgIconRenderer(QString(":/res/orbit.svg"));
+     QImage svgImage(ICON_SIZE, ICON_SIZE, QImage::Format_RGBA8888);
+     svgImage.fill(0);
+ 
+@@ -1952,6 +1951,10 @@ void Session::exec()
+     m_UnexpectedTermination = false;
+ 
+     // Start rich presence to indicate we're in game
++#ifdef Q_OS_UNIX
++    OrbitStreamStatus orbitStatus(m_Computer->name, m_Computer->activeAddress.address());
++#endif
++
+     RichPresenceManager presence(*m_Preferences, m_App.name);
+ 
+     // Toggle the stats overlay if requested by the user
+diff --git a/app/streaming/video/decoder.h b/app/streaming/video/decoder.h
+index 2214850abf0b546e4751d9dbc72492a156ca5e54..a63d314853bc246d43a139c10641b15df6cf29bd 100644
+--- a/app/streaming/video/decoder.h
++++ b/app/streaming/video/decoder.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <Limelight.h>
++#include "presentationtiming.h"
+ #include "SDL_compat.h"
+ #include "settings/streamingpreferences.h"
+ 
+@@ -23,6 +24,10 @@ typedef struct _VIDEO_STATS {
+     uint64_t totalDecodeTimeUs;                // high-res (1us)
+     uint64_t totalPacerTimeUs;                 // high-res (1us)
+     uint64_t totalRenderTimeUs;                // high-res (1us)
++    PresentationWaitTiming presentationWait; // decoder-owned drained timing window
++    RenderSubmissionCounts renderSubmissions; // decoder-owned drained submission outcomes
++    double submittedFps; // successful API submissions, not monitor refreshes
++    uint64_t queueOverflowDroppedFrames;     // decoder-owned drained queue overflow count
+     uint32_t lastRtt;                          // low-res from enet (1ms)
+     uint32_t lastRttVariance;                  // low-res from enet (1ms)
+     double totalFps;                           // high-res
+diff --git a/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp b/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp
+index 27fec6561c8e2cd8e3b699c8a4c2bc2b7a60016a..b10783a810020800a7372b419bf2c28f50337588 100644
+--- a/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp
++++ b/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp
+@@ -147,6 +147,7 @@ int Pacer::renderThread(void* context)
+     while (!me->m_Stopping) {
+         // Wait for the renderer to be ready for the next frame
+         me->m_VsyncRenderer->waitToRender();
++        me->m_PresentationDiagnostics.recordWait(me->m_VsyncRenderer->takePresentationWaitTiming());
+ 
+         // Acquire the frame queue lock to protect the queue and
+         // the not empty condition
+@@ -338,6 +339,7 @@ void Pacer::renderFrame(AVFrame* frame)
+     // Render it
+     m_VsyncRenderer->renderFrame(frame);
+     uint64_t afterRender = LiGetMicroseconds();
++    m_PresentationDiagnostics.recordSubmission(m_VsyncRenderer->lastRenderSubmissionOutcome());
+ 
+     m_VideoStats->totalRenderTimeUs += (afterRender - beforeRender);
+     m_VideoStats->renderedFrames++;
+@@ -396,6 +398,7 @@ void Pacer::dropFrameForEnqueue(QQueue<AVFrame*>& queue)
+     SDL_assert(queue.size() <= MAX_QUEUED_FRAMES);
+     if (queue.size() == MAX_QUEUED_FRAMES) {
+         AVFrame* frame = queue.dequeue();
++        m_PresentationDiagnostics.recordQueueOverflow();
+         av_frame_free(&frame);
+     }
+ }
+diff --git a/app/streaming/video/ffmpeg-renderers/pacer/pacer.h b/app/streaming/video/ffmpeg-renderers/pacer/pacer.h
+index a1bb9eabb6c045be4b8deaba9c78a05b8b76ca8b..4a04251d7956cf284ae4efeac7560a1431de4891 100644
+--- a/app/streaming/video/ffmpeg-renderers/pacer/pacer.h
++++ b/app/streaming/video/ffmpeg-renderers/pacer/pacer.h
+@@ -43,6 +43,8 @@ public:
+ 
+     void renderOnMainThread();
+ 
++    PresentationDiagnostics takePresentationDiagnostics() { return m_PresentationDiagnostics.take(); }
++
+ private:
+     static int vsyncThread(void* context);
+ 
+@@ -56,6 +58,7 @@ private:
+ 
+     void dropFrameForEnqueue(QQueue<AVFrame*>& queue);
+ 
++    PresentationDiagnosticsCollector m_PresentationDiagnostics;
+     QQueue<AVFrame*> m_RenderQueue;
+     QQueue<AVFrame*> m_PacingQueue;
+     QQueue<int> m_PacingQueueHistory;
+diff --git a/app/streaming/video/ffmpeg-renderers/plvk.cpp b/app/streaming/video/ffmpeg-renderers/plvk.cpp
+index 3a7b2a105d1b12aed2e70b94c1ecab9d31fcbd1b..f8f5147d13466b63a00b2049fb98b7f73d039a96 100644
+--- a/app/streaming/video/ffmpeg-renderers/plvk.cpp
++++ b/app/streaming/video/ffmpeg-renderers/plvk.cpp
+@@ -887,6 +887,8 @@ void PlVkRenderer::endRenderTiming()
+ 
+ void PlVkRenderer::waitToRender()
+ {
++    m_PresentationWait = {};
++    m_PresentationWait.samples = 1;
+     // Check if the GPU has failed before doing anything else
+     if (pl_gpu_is_failed(m_Vulkan->gpu)) {
+         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+@@ -905,7 +907,9 @@ void PlVkRenderer::waitToRender()
+     //
+     // NB: This seems to cause performance problems with the Windows display stack
+     // (particularly on Nvidia) so we will only do this for non-Windows platforms.
+-    pl_swapchain_swap_buffers(m_Swapchain);
++    measurePresentationWait(m_PresentationWait.swapUs, [&] {
++        pl_swapchain_swap_buffers(m_Swapchain);
++    }, LiGetMicroseconds);
+ #endif
+ 
+     // Handle the swapchain being resized
+@@ -922,7 +926,9 @@ void PlVkRenderer::waitToRender()
+     // NB: After calling this successfully, we *MUST* call pl_swapchain_submit_frame(),
+     // hence the implementation of cleanupRenderContext() which does just this in case
+     // renderFrame() wasn't called after waitToRender().
+-    if (pl_swapchain_start_frame(m_Swapchain, &m_SwapchainFrame)) {
++    if (measurePresentationWait(m_PresentationWait.acquireUs, [&] {
++        return pl_swapchain_start_frame(m_Swapchain, &m_SwapchainFrame);
++    }, LiGetMicroseconds)) {
+         m_HasPendingSwapchainFrame = true;
+ 
+ #ifdef PLVK_USE_EARLY_RENDER_TO_WAIT
+@@ -937,7 +943,9 @@ void PlVkRenderer::waitToRender()
+         targetFrame.overlays = &m_EmptyOverlay;
+ 
+         beginRenderTiming();
+-        if (!pl_render_image(m_Renderer, nullptr, &targetFrame, &pl_render_fast_params)) {
++        if (!measurePresentationWait(m_PresentationWait.drawableUs, [&] {
++            return pl_render_image(m_Renderer, nullptr, &targetFrame, &pl_render_fast_params);
++        }, LiGetMicroseconds)) {
+             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                         "pl_render_image() failed during render wait");
+         }
+@@ -958,6 +966,7 @@ void PlVkRenderer::cleanupRenderContext()
+ 
+ void PlVkRenderer::renderFrame(AVFrame *frame)
+ {
++    m_SubmissionState.begin();
+     pl_frame mappedFrame, targetFrame;
+ 
+     // If waitToRender() failed to get the next swapchain frame, skip
+@@ -1077,7 +1086,8 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
+     // Render the video image and overlays into the swapchain buffer
+     targetFrame.num_overlays = (int)overlays.size();
+     targetFrame.overlays = overlays.data();
+-    if (!pl_render_image(m_Renderer, &mappedFrame, &targetFrame, &pl_render_fast_params)) {
++    const bool renderedImage = pl_render_image(m_Renderer, &mappedFrame, &targetFrame, &pl_render_fast_params);
++    if (!renderedImage) {
+         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                      "pl_render_image() failed");
+         // NB: We must fallthrough to call pl_swapchain_submit_frame()
+@@ -1085,7 +1095,9 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
+ 
+     // Submit the frame for display and swap buffers
+     m_HasPendingSwapchainFrame = false;
+-    if (!pl_swapchain_submit_frame(m_Swapchain)) {
++    const bool submittedImage = pl_swapchain_submit_frame(m_Swapchain);
++    m_SubmissionState.complete(renderedImage, submittedImage);
++    if (!submittedImage) {
+         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                      "pl_swapchain_submit_frame() failed");
+ 
+diff --git a/app/streaming/video/ffmpeg-renderers/plvk.h b/app/streaming/video/ffmpeg-renderers/plvk.h
+index fdef2f82b38e402b5ba4082e3ffdb5e0b82b79c4..294f5d43a85220dfae09c788447d1dd3f6b462cb 100644
+--- a/app/streaming/video/ffmpeg-renderers/plvk.h
++++ b/app/streaming/video/ffmpeg-renderers/plvk.h
+@@ -42,8 +42,10 @@ public:
+     virtual bool initialize(PDECODER_PARAMETERS params) override;
+     virtual bool prepareDecoderContext(AVCodecContext* context, AVDictionary** options) override;
+     virtual void renderFrame(AVFrame* frame) override;
++    RenderSubmissionOutcome lastRenderSubmissionOutcome() const override { return m_SubmissionState.last(); }
+     virtual bool testRenderFrame(AVFrame* frame) override;
+     virtual void waitToRender() override;
++    PresentationWaitTiming takePresentationWaitTiming() override { return m_PresentationWait.take(); }
+     virtual void cleanupRenderContext() override;
+     virtual void notifyOverlayUpdated(Overlay::OverlayType) override;
+     virtual bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO) override;
+@@ -93,6 +95,8 @@ private:
+ 
+     // Stream state
+     int m_MaxVideoFps;
++    PresentationWaitTiming m_PresentationWait;
++    RenderSubmissionState m_SubmissionState;
+ 
+     // The libplacebo rendering state
+     pl_log m_Log = nullptr;
+diff --git a/app/streaming/video/ffmpeg-renderers/renderer.h b/app/streaming/video/ffmpeg-renderers/renderer.h
+index ba125842e769863758d3b542f639df5a5f281ede..3fe66c0017d0eaa64e50bb712d73165cad4b25c5 100644
+--- a/app/streaming/video/ffmpeg-renderers/renderer.h
++++ b/app/streaming/video/ffmpeg-renderers/renderer.h
+@@ -160,6 +160,8 @@ public:
+     virtual bool initialize(PDECODER_PARAMETERS params) = 0;
+     virtual bool prepareDecoderContext(AVCodecContext* context, AVDictionary** options) = 0;
+     virtual void renderFrame(AVFrame* frame) = 0;
++    // Called immediately after renderFrame on the same render thread.
++    virtual RenderSubmissionOutcome lastRenderSubmissionOutcome() const { return RenderSubmissionOutcome::Unknown; }
+ 
+     enum class InitFailureReason
+     {
+@@ -193,6 +195,9 @@ public:
+         // Don't wait by default
+     }
+ 
++    // Called immediately after waitToRender(), on the same renderer thread.
++    virtual PresentationWaitTiming takePresentationWaitTiming() { return {}; }
++
+     // Called on the same thread as renderFrame() during destruction of the renderer
+     virtual void cleanupRenderContext() {
+         // Nothing
+diff --git a/app/streaming/video/ffmpeg.cpp b/app/streaming/video/ffmpeg.cpp
+index c20d3126676896b7507515fade7a2959e91e5101..d93f2a890796bf77b0d515de44bacf119fd741d5 100644
+--- a/app/streaming/video/ffmpeg.cpp
++++ b/app/streaming/video/ffmpeg.cpp
+@@ -766,6 +766,9 @@ void FFmpegVideoDecoder::addVideoStats(VIDEO_STATS& src, VIDEO_STATS& dst)
+     dst.totalDecodeTimeUs += src.totalDecodeTimeUs;
+     dst.totalPacerTimeUs += src.totalPacerTimeUs;
+     dst.totalRenderTimeUs += src.totalRenderTimeUs;
++    dst.presentationWait += src.presentationWait;
++    dst.queueOverflowDroppedFrames += src.queueOverflowDroppedFrames;
++    dst.renderSubmissions += src.renderSubmissions;
+ 
+     if (dst.minHostProcessingLatency == 0) {
+         dst.minHostProcessingLatency = src.minHostProcessingLatency;
+@@ -946,6 +949,14 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
+     if (stats.renderedFrames != 0) {
+         char rttString[32];
+ 
++        if (stats.presentationWait.samples) {
++            ret = snprintf(output + offset, length - offset,
++                           "Orbit presentation wait: %.2f ms (queue drops: %llu)\n",
++                           double(stats.presentationWait.totalUs()) / 1000 / stats.presentationWait.samples,
++                           static_cast<unsigned long long>(stats.queueOverflowDroppedFrames));
++            if (ret < 0 || ret >= length - offset) return;
++            offset += ret;
++        }
+         if (stats.lastRtt != 0) {
+             snprintf(rttString, sizeof(rttString), "%u ms (variance: %u ms)", stats.lastRtt, stats.lastRttVariance);
+         }
+@@ -2120,6 +2131,11 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
+ 
+     // Flip stats windows roughly every second
+     if (LiGetMicroseconds() > m_ActiveWndVideoStats.measurementStartUs + 1000000) {
++        const auto presentation = m_Pacer->takePresentationDiagnostics();
++        m_ActiveWndVideoStats.presentationWait += presentation.wait;
++        m_ActiveWndVideoStats.queueOverflowDroppedFrames += presentation.queueOverflowDrops;
++        m_ActiveWndVideoStats.renderSubmissions += presentation.submissions;
++
+         // Update overlay stats if it's enabled
+         if (Session::get()->getOverlayManager().isOverlayEnabled(Overlay::OverlayDebug)) {
+             VIDEO_STATS lastTwoWndStats = {};
+diff --git a/app/version.txt b/app/version.txt
+index 4ac4fded49f189433028e133612a444d89a5a089..d9df1bbc0c7befdbc28d61efc28ed3e5c08d015f 100644
+--- a/app/version.txt
++++ b/app/version.txt
+@@ -1 +1 @@
+-6.2.0
+\ No newline at end of file
++0.11.0

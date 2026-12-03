@@ -1,0 +1,13 @@
+diff --git a/src/platform/linux/kmsgrab.cpp b/src/platform/linux/kmsgrab.cpp
+index 8a08576..801bd59 100644
+--- a/src/platform/linux/kmsgrab.cpp
++++ b/src/platform/linux/kmsgrab.cpp
+@@ -2286,7 +2286,7 @@ namespace platf {
+ 
+     kms::card_descriptors = std::move(cds);
+ 
+-    BOOST_LOG(debug) << "Final KMS display_names return list: " << (display_names | std::views::join_with(' ') | std::ranges::to<std::string>());
++    for (const auto &name : display_names) { BOOST_LOG(debug) << "KMS display: " << name; }
+     return display_names;
+   }
+ 

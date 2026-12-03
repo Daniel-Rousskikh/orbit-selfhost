@@ -1,0 +1,36 @@
+{
+  "version": "v2026.914.233613",
+  "commit": "63d35f702ee9e362e43263742981836ec0710384",
+  "artifacts": {
+    "darwin-arm64": {
+      "file": "Sunshine-macOS-arm64.dmg",
+      "bytes": 40375035,
+      "sha256": "795f03a389c5726f9a7b15f501dc1ddf204b442cae565859ac83aae027a9e07c"
+    },
+    "darwin-x64": {
+      "file": "Sunshine-macOS-x86_64.dmg",
+      "bytes": 43417393,
+      "sha256": "764b11674babac0cd838c2883359207a481c462f355ccbfd1ec91f6d44672101"
+    },
+    "linux-x64": {
+      "file": "Sunshine_2026.914.233613_x86_64.AppImage",
+      "bytes": 43883000,
+      "sha256": "6f80297a853bcf8cda114ff131b5c0a8c9a4d96a2a9c3dee1f04c39c54206846"
+    },
+    "linux-arm64": {
+      "file": "Sunshine_2026.914.233613_aarch64.AppImage",
+      "bytes": 42301960,
+      "sha256": "d352134d9e6161ac1e3d7d1699fb0e5eff0a3460eee4d5cc131d52b04cb91152"
+    },
+    "win32-x64": {
+      "file": "Sunshine-Windows-AMD64-installer.msi",
+      "bytes": 33710080,
+      "sha256": "1d7fed8beecd5889dc7ff14cf9f42d6d38f37c3066c13c6c2a5f4e91847e0ccf"
+    },
+    "win32-arm64": {
+      "file": "Sunshine-Windows-ARM64-installer.msi",
+      "bytes": 24541615,
+      "sha256": "1e211404b924fcf421657c71e1aaa95cf1f76e172cacf8ff8430beacc0e30e4a"
+    }
+  }
+}

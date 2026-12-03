@@ -1,0 +1,602 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index c9cc3e47ac3bf92be15af67385828ec0d0d770f0..8ff214b9a32bfd418883f930e1e48d78010fe728 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -37,7 +37,7 @@ android {
+                 }
+             }
+ 
+-            applicationId "com.limelight.root"
++            applicationId "io.orbit.selfhost.root"
+             dimension "root"
+             buildConfigField "boolean", "ROOT_BUILD", "true"
+         }
+@@ -49,7 +49,7 @@ android {
+                 }
+             }
+ 
+-            applicationId "com.limelight"
++            applicationId "io.orbit.selfhost"
+             dimension "root"
+             buildConfigField "boolean", "ROOT_BUILD", "false"
+         }
+@@ -84,8 +84,8 @@ android {
+     buildTypes {
+         debug {
+             applicationIdSuffix ".debug"
+-            resValue "string", "app_label", "Moonlight (Debug)"
+-            resValue "string", "app_label_root", "Moonlight (Root Debug)"
++            resValue "string", "app_label", "Orbit (Debug)"
++            resValue "string", "app_label_root", "Orbit (Root Debug)"
+         }
+         release {
+             // To whomever is releasing/using an APK in release mode with
+@@ -119,8 +119,8 @@ android {
+             //
+             // TL;DR: Leave the following line alone!
+             applicationIdSuffix ".unofficial"
+-            resValue "string", "app_label", "Moonlight"
+-            resValue "string", "app_label_root", "Moonlight (Root)"
++            resValue "string", "app_label", "Orbit"
++            resValue "string", "app_label_root", "Orbit (Root)"
+ 
+             minifyEnabled true
+             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index d916899e6bb498cdeba8987ffa9d4ff85bc4a366..5a6a01c587da20e36e8b4e84ad4a74a14db117b0 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -43,7 +43,7 @@
+         android:required="false"/>
+ 
+     <application
+-        android:allowBackup="true"
++        android:allowBackup="false"
+         android:fullBackupContent="@xml/backup_rules"
+         android:dataExtractionRules="@xml/backup_rules_s"
+         android:networkSecurityConfig="@xml/network_security_config"
+diff --git a/app/src/main/java/com/limelight/Game.java b/app/src/main/java/com/limelight/Game.java
+index 8d369b3eabf662c67f047311cad8b6337e1d68af..0c05f49ff3d5d49bcc6f9bd64e8d23f31c0bd40a 100644
+--- a/app/src/main/java/com/limelight/Game.java
++++ b/app/src/main/java/com/limelight/Game.java
+@@ -2250,9 +2250,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+ 
+     @Override
+     public void stageFailed(final String stage, final int portFlags, final int errorCode) {
+-        // Perform a connection test if the failure could be due to a blocked port
+-        // This does network I/O, so don't do it on the main thread.
+-        final int portTestResult = MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
+ 
+         runOnUiThread(new Runnable() {
+             @Override
+@@ -2278,10 +2275,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+                                 MoonBridge.stringifyPortFlags(portFlags, "\n");
+                     }
+ 
+-                    if (portTestResult != MoonBridge.ML_TEST_RESULT_INCONCLUSIVE && portTestResult != 0)  {
+-                        dialogText += "\n\n" + getResources().getString(R.string.nettest_text_blocked);
+-                    }
+-
+                     Dialog.displayDialog(Game.this, getResources().getString(R.string.conn_error_title), dialogText, true);
+                 }
+             }
+@@ -2290,10 +2283,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+ 
+     @Override
+     public void connectionTerminated(final int errorCode) {
+-        // Perform a connection test if the failure could be due to a blocked port
+-        // This does network I/O, so don't do it on the main thread.
+         final int portFlags = MoonBridge.getPortFlagsFromTerminationErrorCode(errorCode);
+-        final int portTestResult = MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER,443, portFlags);
+ 
+         runOnUiThread(new Runnable() {
+             @Override
+@@ -2317,42 +2307,36 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+                     if (errorCode != MoonBridge.ML_ERROR_GRACEFUL_TERMINATION) {
+                         String message;
+ 
+-                        if (portTestResult != MoonBridge.ML_TEST_RESULT_INCONCLUSIVE && portTestResult != 0) {
+-                            // If we got a blocked result, that supersedes any other error message
+-                            message = getResources().getString(R.string.nettest_text_blocked);
+-                        }
+-                        else {
+-                            switch (errorCode) {
+-                                case MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC:
+-                                    message = getResources().getString(R.string.no_video_received_error);
+-                                    break;
+-
+-                                case MoonBridge.ML_ERROR_NO_VIDEO_FRAME:
+-                                    message = getResources().getString(R.string.no_frame_received_error);
+-                                    break;
+-
+-                                case MoonBridge.ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
+-                                case MoonBridge.ML_ERROR_PROTECTED_CONTENT:
+-                                    message = getResources().getString(R.string.early_termination_error);
+-                                    break;
+-
+-                                case MoonBridge.ML_ERROR_FRAME_CONVERSION:
+-                                    message = getResources().getString(R.string.frame_conversion_error);
+-                                    break;
+-
+-                                default:
+-                                    String errorCodeString;
+-                                    // We'll assume large errors are hex values
+-                                    if (Math.abs(errorCode) > 1000) {
+-                                        errorCodeString = Integer.toHexString(errorCode);
+-                                    }
+-                                    else {
+-                                        errorCodeString = Integer.toString(errorCode);
+-                                    }
+-                                    message = getResources().getString(R.string.conn_terminated_msg) + "\n\n" +
+-                                            getResources().getString(R.string.error_code_prefix) + " " + errorCodeString;
+-                                    break;
+-                            }
++                        switch (errorCode) {
++                            case MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC:
++                                message = getResources().getString(R.string.no_video_received_error);
++                                break;
++
++                            case MoonBridge.ML_ERROR_NO_VIDEO_FRAME:
++                                message = getResources().getString(R.string.no_frame_received_error);
++                                break;
++
++                            case MoonBridge.ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
++                            case MoonBridge.ML_ERROR_PROTECTED_CONTENT:
++                                message = getResources().getString(R.string.early_termination_error);
++                                break;
++
++                            case MoonBridge.ML_ERROR_FRAME_CONVERSION:
++                                message = getResources().getString(R.string.frame_conversion_error);
++                                break;
++
++                            default:
++                                String errorCodeString;
++                                // We'll assume large errors are hex values
++                                if (Math.abs(errorCode) > 1000) {
++                                    errorCodeString = Integer.toHexString(errorCode);
++                                }
++                                else {
++                                    errorCodeString = Integer.toString(errorCode);
++                                }
++                                message = getResources().getString(R.string.conn_terminated_msg) + "\n\n" +
++                                        getResources().getString(R.string.error_code_prefix) + " " + errorCodeString;
++                                break;
+                         }
+ 
+                         if (portFlags != 0) {
+diff --git a/app/src/main/java/com/limelight/PosterContentProvider.java b/app/src/main/java/com/limelight/PosterContentProvider.java
+index 0b456084605b6abbcd479d4d60b21ee7595a7b6b..50469f8ca9651be36aa758b5b69b0acc21e1c022 100644
+--- a/app/src/main/java/com/limelight/PosterContentProvider.java
++++ b/app/src/main/java/com/limelight/PosterContentProvider.java
+@@ -29,17 +29,15 @@ public class PosterContentProvider extends ContentProvider {
+ 
+     static {
+         sUriMatcher = new UriMatcher(UriMatcher.NO_MATCH);
+-        sUriMatcher.addURI(AUTHORITY, BOXART_PATH, BOXART_URI_ID);
++        sUriMatcher.addURI(AUTHORITY, BOXART_PATH + "/*/#", BOXART_URI_ID);
+     }
+ 
+     @Override
+     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+-        int match = sUriMatcher.match(uri);
+-        if (match == BOXART_URI_ID) {
+-            return openBoxArtFile(uri, mode);
++        if (sUriMatcher.match(uri) != BOXART_URI_ID) {
++            throw new FileNotFoundException();
+         }
+         return openBoxArtFile(uri, mode);
+-
+     }
+ 
+     public ParcelFileDescriptor openBoxArtFile(Uri uri, String mode) throws FileNotFoundException {
+@@ -53,8 +51,17 @@ public class PosterContentProvider extends ContentProvider {
+         }
+         String appId = segments.get(APP_ID_PATH_INDEX);
+         String uuid = segments.get(COMPUTER_UUID_PATH_INDEX);
+-        File file = mDiskAssetLoader.getFile(uuid, Integer.parseInt(appId));
+-        if (file.exists()) {
++        if (!uuid.matches("[a-zA-Z0-9_-]{1,128}")) {
++            throw new FileNotFoundException();
++        }
++        int id;
++        try {
++            id = Integer.parseInt(appId);
++        } catch (NumberFormatException ignored) {
++            throw new FileNotFoundException();
++        }
++        File file = mDiskAssetLoader.getFile(uuid, id);
++        if (file.isFile()) {
+             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+         }
+         throw new FileNotFoundException();
+diff --git a/app/src/main/java/com/limelight/computers/ComputerManagerService.java b/app/src/main/java/com/limelight/computers/ComputerManagerService.java
+index 990a8953f2f75a4a64434a7e618788ed1b3b6875..162eeec3736284a0a499a2b0f88bc07538f60df8 100644
+--- a/app/src/main/java/com/limelight/computers/ComputerManagerService.java
++++ b/app/src/main/java/com/limelight/computers/ComputerManagerService.java
+@@ -3,20 +3,14 @@ package com.limelight.computers;
+ import java.io.IOException;
+ import java.io.OutputStream;
+ import java.io.StringReader;
+-import java.net.Inet4Address;
+-import java.net.InetAddress;
+-import java.net.UnknownHostException;
+ import java.util.HashSet;
+ import java.util.LinkedList;
+ import java.util.List;
+ import java.util.concurrent.atomic.AtomicInteger;
+-import java.util.concurrent.locks.Lock;
+-import java.util.concurrent.locks.ReentrantLock;
+ 
+ import com.limelight.LimeLog;
+ import com.limelight.binding.PlatformBinding;
+ import com.limelight.discovery.DiscoveryService;
+-import com.limelight.nvstream.NvConnection;
+ import com.limelight.nvstream.http.ComputerDetails;
+ import com.limelight.nvstream.http.NvApp;
+ import com.limelight.nvstream.http.NvHTTP;
+@@ -24,7 +18,6 @@ import com.limelight.nvstream.http.PairingManager;
+ import com.limelight.nvstream.mdns.MdnsComputer;
+ import com.limelight.nvstream.mdns.MdnsDiscoveryListener;
+ import com.limelight.utils.CacheHelper;
+-import com.limelight.utils.NetHelper;
+ import com.limelight.utils.ServerHelper;
+ 
+ import android.app.Service;
+@@ -34,7 +27,6 @@ import android.content.Intent;
+ import android.content.ServiceConnection;
+ import android.net.ConnectivityManager;
+ import android.net.Network;
+-import android.net.NetworkCapabilities;
+ import android.os.Binder;
+ import android.os.Build;
+ import android.os.IBinder;
+@@ -62,7 +54,6 @@ public class ComputerManagerService extends Service {
+     private ComputerManagerListener listener = null;
+     private final AtomicInteger activePolls = new AtomicInteger(0);
+     private boolean pollingActive = false;
+-    private final Lock defaultNetworkLock = new ReentrantLock();
+ 
+     private ConnectivityManager.NetworkCallback networkCallback;
+ 
+@@ -136,18 +127,6 @@ public class ComputerManagerService extends Service {
+                 dbManager.updateComputer(existingComputer);
+             }
+             else {
+-                try {
+-                    // If the active address is a site-local address (RFC 1918),
+-                    // then use STUN to populate the external address field if
+-                    // it's not set already.
+-                    if (details.remoteAddress == null) {
+-                        InetAddress addr = InetAddress.getByName(details.activeAddress.address);
+-                        if (addr.isSiteLocalAddress()) {
+-                            populateExternalAddress(details);
+-                        }
+-                    }
+-                } catch (UnknownHostException ignored) {}
+-
+                 dbManager.updateComputer(details);
+             }
+         }
+@@ -330,67 +309,6 @@ public class ComputerManagerService extends Service {
+         return false;
+     }
+ 
+-    private void populateExternalAddress(ComputerDetails details) {
+-        boolean boundToNetwork = false;
+-        boolean activeNetworkIsVpn = NetHelper.isActiveNetworkVpn(this);
+-        ConnectivityManager connMgr = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+-
+-        // Check if we're currently connected to a VPN which may send our
+-        // STUN request from an unexpected interface
+-        if (activeNetworkIsVpn) {
+-            // Acquire the default network lock since we could be changing global process state
+-            defaultNetworkLock.lock();
+-
+-            // On Lollipop or later, we can bind our process to the underlying interface
+-            // to ensure our STUN request goes out on that interface or not at all (which is
+-            // preferable to getting a VPN endpoint address back).
+-            Network[] networks = connMgr.getAllNetworks();
+-            for (Network net : networks) {
+-                NetworkCapabilities netCaps = connMgr.getNetworkCapabilities(net);
+-                if (netCaps != null) {
+-                    if (!netCaps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+-                            !netCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+-                        // This network looks like an underlying multicast-capable transport,
+-                        // so let's guess that it's probably where our mDNS response came from.
+-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+-                            if (connMgr.bindProcessToNetwork(net)) {
+-                                boundToNetwork = true;
+-                                break;
+-                            }
+-                        } else if (ConnectivityManager.setProcessDefaultNetwork(net)) {
+-                            boundToNetwork = true;
+-                            break;
+-                        }
+-                    }
+-                }
+-            }
+-
+-            // Perform the STUN request if we're not on a VPN or if we bound to a network
+-            if (!activeNetworkIsVpn || boundToNetwork) {
+-                String stunResolvedAddress = NvConnection.findExternalAddressForMdns("stun.moonlight-stream.org", 3478);
+-                if (stunResolvedAddress != null) {
+-                    // We don't know for sure what the external port is, so we will have to guess.
+-                    // When we contact the PC (if we haven't already), it will update the port.
+-                    details.remoteAddress = new ComputerDetails.AddressTuple(stunResolvedAddress, details.guessExternalPort());
+-                }
+-            }
+-
+-            // Unbind from the network
+-            if (boundToNetwork) {
+-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+-                    connMgr.bindProcessToNetwork(null);
+-                } else {
+-                    ConnectivityManager.setProcessDefaultNetwork(null);
+-                }
+-            }
+-
+-            // Unlock the network state
+-            if (activeNetworkIsVpn) {
+-                defaultNetworkLock.unlock();
+-            }
+-        }
+-    }
+-
+     private MdnsDiscoveryListener createDiscoveryListener() {
+         return new MdnsDiscoveryListener() {
+             @Override
+@@ -401,12 +319,6 @@ public class ComputerManagerService extends Service {
+                 if (computer.getLocalAddress() != null) {
+                     details.localAddress = new ComputerDetails.AddressTuple(computer.getLocalAddress().getHostAddress(), computer.getPort());
+ 
+-                    // Since we're on the same network, we can use STUN to find
+-                    // our WAN address, which is also very likely the WAN address
+-                    // of the PC. We can use this later to connect remotely.
+-                    if (computer.getLocalAddress() instanceof Inet4Address) {
+-                        populateExternalAddress(details);
+-                    }
+                 }
+                 if (computer.getIpv6Address() != null) {
+                     details.ipv6Address = new ComputerDetails.AddressTuple(computer.getIpv6Address().getHostAddress(), computer.getPort());
+diff --git a/app/src/main/java/com/limelight/nvstream/http/NvHTTP.java b/app/src/main/java/com/limelight/nvstream/http/NvHTTP.java
+index ccf1921ad3b172f9e3b1af249ef09bab8d255452..a5ab3b3f50290e281afdd24ab7bd5269f856b354 100644
+--- a/app/src/main/java/com/limelight/nvstream/http/NvHTTP.java
++++ b/app/src/main/java/com/limelight/nvstream/http/NvHTTP.java
+@@ -46,7 +46,6 @@ import org.xmlpull.v1.XmlPullParser;
+ import org.xmlpull.v1.XmlPullParserException;
+ import org.xmlpull.v1.XmlPullParserFactory;
+ 
+-import com.limelight.BuildConfig;
+ import com.limelight.LimeLog;
+ import com.limelight.nvstream.ConnectionContext;
+ import com.limelight.nvstream.http.PairingManager.PairState;
+@@ -71,7 +70,6 @@ public class NvHTTP {
+     public static final int READ_TIMEOUT = 7000;
+ 
+     // Print URL and content to logcat on debug builds
+-    private static boolean verbose = BuildConfig.DEBUG;
+ 
+     private HttpUrl baseUrlHttp;
+ 
+@@ -134,23 +132,10 @@ public class NvHTTP {
+                 throw new IllegalStateException("Should never be called");
+             }
+             public void checkServerTrusted(X509Certificate[] certs, String authType) throws CertificateException {
+-                try {
+-                    // Try the default trust manager first to allow pairing with certificates
+-                    // that chain up to a trusted root CA. This will raise CertificateException
+-                    // if the certificate is not trusted (expected for GFE's self-signed certs).
++                if (NvHTTP.this.serverCert == null) {
+                     defaultTrustManager.checkServerTrusted(certs, authType);
+-                } catch (CertificateException e) {
+-                    // Check the server certificate if we've paired to this host
+-                    if (certs.length == 1 && NvHTTP.this.serverCert != null) {
+-                        if (!certs[0].equals(NvHTTP.this.serverCert)) {
+-                            throw new CertificateException("Certificate mismatch");
+-                        }
+-                    }
+-                    else {
+-                        // The cert chain doesn't look like a self-signed cert or we don't have
+-                        // a certificate pinned, so re-throw the original validation error.
+-                        throw e;
+-                    }
++                } else if (certs.length == 0 || !NvHTTP.this.serverCert.equals(certs[0])) {
++                    throw new CertificateException("Paired host certificate mismatch");
+                 }
+             }
+         };
+@@ -159,7 +144,7 @@ public class NvHTTP {
+             public boolean verify(String hostname, SSLSession session) {
+                 try {
+                     Certificate[] certificates = session.getPeerCertificates();
+-                    if (certificates.length == 1 && certificates[0].equals(NvHTTP.this.serverCert)) {
++                    if (certificates.length > 0 && certificates[0].equals(NvHTTP.this.serverCert)) {
+                         // Allow any hostname if it's our pinned cert
+                         return true;
+                     }
+@@ -177,6 +162,8 @@ public class NvHTTP {
+                 .hostnameVerifier(hv)
+                 .readTimeout(READ_TIMEOUT, TimeUnit.MILLISECONDS)
+                 .connectTimeout(LONG_CONNECTION_TIMEOUT, TimeUnit.MILLISECONDS)
++                .followRedirects(false)
++                .followSslRedirects(false)
+                 .proxy(Proxy.NO_PROXY)
+                 .fastFallback(false)
+                 .build();
+@@ -368,6 +355,11 @@ public class NvHTTP {
+ 
+         // UUID is mandatory to determine which machine is responding
+         details.uuid = getXmlString(serverInfo, "uniqueid", true);
++        // Host identifiers are used as local artwork cache directory names.
++        if (details.uuid == null || !details.uuid.matches("[a-zA-Z0-9_-]{1,128}")) {
++            throw new IOException("Invalid host identifier");
++        }
++
+ 
+         details.httpsPort = getHttpsPort(serverInfo);
+ 
+@@ -456,23 +448,8 @@ public class NvHTTP {
+     }
+ 
+     private String openHttpConnectionToString(OkHttpClient client, HttpUrl baseUrl, String path, String query) throws IOException {
+-        try {
+-            ResponseBody resp = openHttpConnection(client, baseUrl, path, query);
+-            String respString = resp.string();
+-            resp.close();
+-
+-            if (verbose && !path.equals("serverinfo")) {
+-                LimeLog.info(getCompleteUrl(baseUrl, path, query)+" -> "+respString);
+-            }
+-
+-            return respString;
+-        } catch (IOException e) {
+-            if (verbose && !path.equals("serverinfo")) {
+-                LimeLog.warning(getCompleteUrl(baseUrl, path, query)+" -> "+e.getMessage());
+-                e.printStackTrace();
+-            }
+-            
+-            throw e;
++        try (ResponseBody response = openHttpConnection(client, baseUrl, path, query)) {
++            return response.string();
+         }
+     }
+ 
+@@ -693,14 +670,8 @@ public class NvHTTP {
+     }
+     
+     public LinkedList<NvApp> getAppList() throws HostHttpResponseException, IOException, XmlPullParserException {
+-        if (verbose) {
+-            // Use the raw function so the app list is printed
+-            return getAppListByReader(new StringReader(getAppListRaw()));
+-        }
+-        else {
+-            try (final ResponseBody resp = openHttpConnection(httpClientLongConnectTimeout, getHttpsUrl(true), "applist")) {
+-                return getAppListByReader(new InputStreamReader(resp.byteStream()));
+-            }
++        try (ResponseBody response = openHttpConnection(httpClientLongConnectTimeout, getHttpsUrl(true), "applist")) {
++            return getAppListByReader(new InputStreamReader(response.byteStream()));
+         }
+     }
+ 
+diff --git a/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java b/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
+index 0dcafff5596698660951943da529fc32e3f12bf1..5ef9f0a427b0a990b8bbc82ae4eb1308c159cfcf 100644
+--- a/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
++++ b/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
+@@ -131,6 +131,13 @@ public class MoonBridge {
+     private static NvConnectionListener connectionListener;
+ 
+     static {
++        // Some arm64 Android emulators advertise SVE instructions absent from the hypervisor.
++        if (("ranchu".equals(android.os.Build.HARDWARE) || "goldfish".equals(android.os.Build.HARDWARE))
++                && android.os.Build.SUPPORTED_ABIS.length > 0 && "arm64-v8a".equals(android.os.Build.SUPPORTED_ABIS[0])) {
++            try {
++                android.system.Os.setenv("OPENSSL_armcap", "1", true);
++            } catch (android.system.ErrnoException ignored) { }
++        }
+         System.loadLibrary("moonlight-core");
+         init();
+     }
+diff --git a/app/src/main/java/com/limelight/preferences/AddComputerManually.java b/app/src/main/java/com/limelight/preferences/AddComputerManually.java
+index febb6558929bc39dde286e347de0710b7bd54094..5e3e05b71bcb8d9f55a0f5675318e329ee0f5343 100644
+--- a/app/src/main/java/com/limelight/preferences/AddComputerManually.java
++++ b/app/src/main/java/com/limelight/preferences/AddComputerManually.java
+@@ -124,7 +124,6 @@ public class AddComputerManually extends Activity {
+         boolean wrongSiteLocal = false;
+         boolean invalidInput = false;
+         boolean success;
+-        int portTestResult;
+ 
+         SpinnerDialog dialog = SpinnerDialog.displayDialog(this, getResources().getString(R.string.title_add_pc),
+             getResources().getString(R.string.msg_add_pc), false);
+@@ -165,16 +164,6 @@ public class AddComputerManually extends Activity {
+             invalidInput = true;
+         }
+ 
+-        // Keep the SpinnerDialog open while testing connectivity
+-        if (!success && !wrongSiteLocal && !invalidInput) {
+-            // Run the test before dismissing the spinner because it can take a few seconds.
+-            portTestResult = MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443,
+-                    MoonBridge.ML_PORT_FLAG_TCP_47984 | MoonBridge.ML_PORT_FLAG_TCP_47989);
+-        } else {
+-            // Don't bother with the test if we succeeded or the IP address was bogus
+-            portTestResult = MoonBridge.ML_TEST_RESULT_INCONCLUSIVE;
+-        }
+-
+         dialog.dismiss();
+ 
+         if (invalidInput) {
+@@ -184,13 +173,7 @@ public class AddComputerManually extends Activity {
+             Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title), getResources().getString(R.string.addpc_wrong_sitelocal), false);
+         }
+         else if (!success) {
+-            String dialogText;
+-            if (portTestResult != MoonBridge.ML_TEST_RESULT_INCONCLUSIVE && portTestResult != 0)  {
+-                dialogText = getResources().getString(R.string.nettest_text_blocked);
+-            }
+-            else {
+-                dialogText = getResources().getString(R.string.addpc_fail);
+-            }
++            String dialogText = getResources().getString(R.string.addpc_fail);
+             Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title), dialogText, false);
+         }
+         else {
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index b20e8beeccad8faad1857fdfe70388880a92ca2c..28bca185eb1440a8403e84df8902dd3e12fbc977 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -20,7 +20,7 @@
+     <string name="pcview_menu_unpair_pc">Unpair</string>
+     <string name="pcview_menu_send_wol">Send Wake-On-LAN request</string>
+     <string name="pcview_menu_delete_pc">Delete PC</string>
+-    <string name="pcview_menu_test_network">Test Network Connection</string>
++    <string name="pcview_menu_test_network">Test network with Moonlight</string>
+     <string name="pcview_menu_details">View Details</string>
+     <string name="pcview_menu_eol">NVIDIA GameStream End-of-Service</string>
+ 
+diff --git a/app/src/main/res/xml/backup_rules.xml b/app/src/main/res/xml/backup_rules.xml
+index d872784e054d823e2fbce4bfa5a1d3494eadc774..a87f804c8807914aedb8aa70e6fd7210e61e5952 100644
+--- a/app/src/main/res/xml/backup_rules.xml
++++ b/app/src/main/res/xml/backup_rules.xml
+@@ -1,5 +1,9 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <full-backup-content>
+     <!-- Don't sync preferences because it often contains device-specific data -->
++    <exclude domain="root" path="."/>
++    <exclude domain="database" path="."/>
+     <exclude domain="sharedpref" path="."/>
++    <exclude domain="file" path="."/>
++    <exclude domain="external" path="."/>
+ </full-backup-content>
+\ No newline at end of file
+diff --git a/app/src/main/res/xml/backup_rules_s.xml b/app/src/main/res/xml/backup_rules_s.xml
+index 07126ea844e1ca4246fa3df201336ba9862864c6..a6605c50f31b1d4327e1525c6710a20fa910d18a 100644
+--- a/app/src/main/res/xml/backup_rules_s.xml
++++ b/app/src/main/res/xml/backup_rules_s.xml
+@@ -2,9 +2,17 @@
+ <data-extraction-rules>
+   <!-- Don't sync preferences because it often contains device-specific data -->
+   <cloud-backup disableIfNoEncryptionCapabilities="true">
++    <exclude domain="root" path="."/>
++    <exclude domain="database" path="."/>
+     <exclude domain="sharedpref" path="."/>
++    <exclude domain="file" path="."/>
++    <exclude domain="external" path="."/>
+   </cloud-backup>
+   <device-transfer>
++    <exclude domain="root" path="."/>
++    <exclude domain="database" path="."/>
+     <exclude domain="sharedpref" path="."/>
++    <exclude domain="file" path="."/>
++    <exclude domain="external" path="."/>
+   </device-transfer>
+ </data-extraction-rules>
+\ No newline at end of file
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 53ec1ec9b4dfb628b2a79d5f7deb7e3a774e9613..a493ed82fa6169942542c79d2e13e35ccd3d945c 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -4,3 +4,4 @@ distributionPath=wrapper/dists
+ distributionUrl=https\://services.gradle.org/distributions/gradle-9.7.1-bin.zip
+ zipStoreBase=GRADLE_USER_HOME
+ zipStorePath=wrapper/dists
++distributionSha256Sum=acd53f1edaf02f1a8ff99879f8a34b302661a057d9b063ae9e35b552f804d20a

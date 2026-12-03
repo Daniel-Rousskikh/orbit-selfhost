@@ -1,0 +1,685 @@
+diff --git a/Limelight/Crypto/CryptoManager.m b/Limelight/Crypto/CryptoManager.m
+index f9603cc6cedd79c1e8174b72886723f794c2122e..30d2ac45c4c2d090b455767f6fd92cbab1b263a0 100644
+--- a/Limelight/Crypto/CryptoManager.m
++++ b/Limelight/Crypto/CryptoManager.m
+@@ -187,7 +187,12 @@ + (void) writeCryptoObject:(NSString*)item data:(NSData*)data {
+     NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+     NSString *documentsDirectory = [paths objectAtIndex:0];
+     NSString *file = [documentsDirectory stringByAppendingPathComponent:item];
+-    [data writeToFile:file atomically:NO];
++    NSURL *url = [NSURL fileURLWithPath:file];
++    NSError *error = nil;
++    if (![data writeToURL:url options:NSDataWritingAtomic | NSDataWritingFileProtectionComplete error:&error] ||
++        ![url setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:&error]) {
++        NSLog(@"Unable to store local pairing identity: %@", error.localizedDescription);
++    }
+ #endif
+ }
+ 
+diff --git a/Limelight/Limelight-Info.plist b/Limelight/Limelight-Info.plist
+index 963c433d50c775a9cd920cd712bc6122b0e47cb8..1d7ca6de72350aa556a4cc55d7a2bcf750e69721 100644
+--- a/Limelight/Limelight-Info.plist
++++ b/Limelight/Limelight-Info.plist
+@@ -9,7 +9,7 @@
+ 	<key>CFBundleDevelopmentRegion</key>
+ 	<string>en</string>
+ 	<key>CFBundleDisplayName</key>
+-	<string>${PRODUCT_NAME}</string>
++	<string>Orbit</string>
+ 	<key>CFBundleExecutable</key>
+ 	<string>${EXECUTABLE_NAME}</string>
+ 	<key>CFBundleIdentifier</key>
+@@ -57,7 +57,7 @@
+ 		<string>_nvstream._tcp</string>
+ 	</array>
+ 	<key>NSLocalNetworkUsageDescription</key>
+-	<string>Moonlight uses the local network to connect to your gaming PC for streaming.</string>
++	<string>Orbit uses the local network to connect to your gaming PC for streaming.</string>
+ 	<key>UIApplicationSupportsIndirectInputEvents</key>
+ 	<true/>
+ 	<key>UILaunchStoryboardName</key>
+diff --git a/Limelight/Network/DiscoveryManager.m b/Limelight/Network/DiscoveryManager.m
+index a72df6355717d0ace19bdfcb9e3573e766fa1ef1..1698334cb7fc490ca46bf2923586c6b6db8d4114 100644
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -179,21 +179,6 @@ - (void) discoverHost:(NSString *)hostAddress withCallback:(void (^)(TemporaryHo
+                 callback(nil, prohibitedAddressMessage);
+                 return;
+             }
+-            else if ([DiscoveryManager isAddressLAN:inet_addr([hostAddress UTF8String])]) {
+-                // Don't send a STUN request if we're connected to a VPN. We'll likely get the VPN
+-                // gateway's external address rather than the external address of the LAN.
+-                if (![Utils isActiveNetworkVPN]) {
+-                    // This host was discovered over a permissible LAN address, so we can update our
+-                    // external address for this host.
+-                    struct in_addr wanAddr;
+-                    int err = LiFindExternalAddressIP4("stun.moonlight-stream.org", 3478, &wanAddr.s_addr);
+-                    if (err == 0) {
+-                        char addrStr[INET_ADDRSTRLEN];
+-                        inet_ntop(AF_INET, &wanAddr, addrStr, sizeof(addrStr));
+-                        host.externalAddress = [NSString stringWithFormat: @"%s", addrStr];
+-                    }
+-                }
+-            }
+         }
+         
+         if (![self addHostToDiscovery:host]) {
+diff --git a/Limelight/Network/HttpManager.m b/Limelight/Network/HttpManager.m
+index 39bd354aaad9e001e50d0952fa05b1b518b3878a..a0203a09ec9bf312eceb42786b07f366367eac45 100644
+--- a/Limelight/Network/HttpManager.m
++++ b/Limelight/Network/HttpManager.m
+@@ -120,19 +120,16 @@ - (void) executeRequestSynchronously:(HttpRequest*)request {
+     __block NSError* respError = nil;
+     __block dispatch_semaphore_t requestLock = dispatch_semaphore_create(0);
+     
+-    Log(LOG_D, @"Making Request: %@", request);
+     NSURLSession* urlSession = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration] delegate:self delegateQueue:nil];
+     [[urlSession dataTaskWithRequest:request.request completionHandler:^(NSData * __nullable data, NSURLResponse * __nullable response, NSError * __nullable error) {
+         
+         if (error != NULL) {
+-            Log(LOG_D, @"Connection error: %@", error);
++            Log(LOG_D, @"Host request failed: %ld", (long)error.code);
+             respError = error;
+         }
+         else {
+-            Log(LOG_D, @"Received response: %@", response);
+ 
+             if (data != NULL) {
+-                Log(LOG_D, @"\n\nReceived data: %@\n\n", [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]);
+                 if ([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] != nil) {
+                     requestResp = [HttpManager fixXmlVersion:data];
+                 } else {
+@@ -281,7 +278,6 @@ - (NSURLRequest*) newLaunchOrResumeRequest:(NSString*)verb config:(StreamConfigu
+                            config.gamepadMask, config.gamepadMask,
+                            !config.multiController ? 1 : 0,
+                            LiGetLaunchUrlQueryParameters()];
+-    Log(LOG_I, @"Requesting: %@", urlString);
+     // This blocks while the app is launching
+     return [self createRequestFromString:urlString timeout:LONG_TIMEOUT_SEC];
+ }
+@@ -349,39 +345,28 @@ - (SecIdentityRef)getClientCertificate {
+     return identityApp;
+ }
+ 
++- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
++        willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
++        completionHandler:(void (^)(NSURLRequest *))completionHandler {
++    completionHandler(nil);
++}
++
+ - (void)URLSession:(NSURLSession *)session didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge completionHandler:(nonnull void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential * __nullable))completionHandler {
+-    // Allow untrusted server certificates
++    // After pairing, use the certificate approved by the host.
+     if([challenge.protectionSpace.authenticationMethod isEqualToString:NSURLAuthenticationMethodServerTrust])
+     {
+-        if (SecTrustGetCertificateCount(challenge.protectionSpace.serverTrust) != 1) {
+-            Log(LOG_E, @"Server certificate count mismatch");
+-            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, NULL);
+-            return;
+-        }
+-        
+-        SecCertificateRef actualCert = SecTrustGetCertificateAtIndex(challenge.protectionSpace.serverTrust, 0);
+-        if (actualCert == nil) {
+-            Log(LOG_E, @"Server certificate parsing error");
+-            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, NULL);
++        if (_serverCert == nil) {
++            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, nil);
+             return;
+         }
+-        
+-        CFDataRef actualCertData = SecCertificateCopyData(actualCert);
+-        if (actualCertData == nil) {
+-            Log(LOG_E, @"Server certificate data parsing error");
+-            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, NULL);
++        SecTrustRef trust = challenge.protectionSpace.serverTrust;
++        SecCertificateRef leaf = (trust && SecTrustGetCertificateCount(trust) > 0)
++            ? SecTrustGetCertificateAtIndex(trust, 0) : NULL;
++        NSData *certificate = leaf ? CFBridgingRelease(SecCertificateCopyData(leaf)) : nil;
++        if (![certificate isEqualToData:_serverCert]) {
++            completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, nil);
+             return;
+         }
+-        
+-        if (!CFEqual(actualCertData, (__bridge CFDataRef)_serverCert)) {
+-            Log(LOG_E, @"Server certificate mismatch");
+-            CFRelease(actualCertData);
+-            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, NULL);
+-            return;
+-        }
+-        
+-        CFRelease(actualCertData);
+-        
+         // Allow TLS handshake to proceed
+         completionHandler(NSURLSessionAuthChallengeUseCredential,
+                           [NSURLCredential credentialForTrust: challenge.protectionSpace.serverTrust]);
+diff --git a/Limelight/Network/MDNSManager.m b/Limelight/Network/MDNSManager.m
+index c0e0265f6968029b5496a06fd40e17ce1facbdbc..5c001527dd4d49cbf2a323d39976db253c0e602a 100644
+--- a/Limelight/Network/MDNSManager.m
++++ b/Limelight/Network/MDNSManager.m
+@@ -189,25 +189,6 @@ - (void)netServiceDidResolveAddress:(NSNetService *)service {
+                 continue;
+             }
+             
+-            // Don't send a STUN request if we're connected to a VPN. We'll likely get the VPN
+-            // gateway's external address rather than the external address of the LAN.
+-            if (![Utils isActiveNetworkVPN]) {
+-                // Since we discovered this host over IPv4 mDNS, we know we're on the same network
+-                // as the PC and we can use our current WAN address as a likely candidate
+-                // for our PC's external address.
+-                struct in_addr wanAddr;
+-                int err = LiFindExternalAddressIP4("stun.moonlight-stream.org", 3478, &wanAddr.s_addr);
+-                if (err == 0) {
+-                    char addrStr[INET_ADDRSTRLEN];
+-                    inet_ntop(AF_INET, &wanAddr, addrStr, sizeof(addrStr));
+-                    host.externalAddress = [NSString stringWithFormat: @"%s", addrStr];
+-                    Log(LOG_I, @"External IPv4 address (STUN): %@ -> %@", [service hostName], host.externalAddress);
+-                }
+-                else {
+-                    Log(LOG_E, @"STUN failed to get WAN address: %d", err);
+-                }
+-            }
+-            
+             host.localAddress = [MDNSManager sockAddrToString:addrData];
+             Log(LOG_I, @"Local address chosen: %@ -> %@", [service hostName], host.localAddress);
+             break;
+diff --git a/Limelight/Network/PairManager.m b/Limelight/Network/PairManager.m
+index bac91b8b9bb53229860e005c510b13465bd20deb..f0079be184f49968e8a58d98484a745ab1ca1f9d 100644
+--- a/Limelight/Network/PairManager.m
++++ b/Limelight/Network/PairManager.m
+@@ -92,7 +92,6 @@ - (void) initiatePairWithPin:(NSString*)PIN forServerMajorVersion:(int)serverMaj
+     NSData* salt = [Utils randomBytes:16];
+     NSData* saltedPIN = [self concatData:salt with:[PIN dataUsingEncoding:NSUTF8StringEncoding]];
+ 
+-    Log(LOG_I, @"PIN: %@, salt %@", PIN, salt);
+     
+     HttpResponse* pairResp = [[HttpResponse alloc] init];
+     [_httpManager executeRequestSynchronously:[HttpRequest requestForResponse:pairResp withUrlRequest:[_httpManager newPairRequest:salt clientCert:_clientCert]]];
+diff --git a/Limelight/Stream/VideoDecoderRenderer.m b/Limelight/Stream/VideoDecoderRenderer.m
+index a2adf08dbe5a8e6bced93f9412666da211754caf..43de82311dd1a8f30dce8af31e1146199b47bcd3 100644
+--- a/Limelight/Stream/VideoDecoderRenderer.m
++++ b/Limelight/Stream/VideoDecoderRenderer.m
+@@ -35,8 +35,36 @@ @implementation VideoDecoderRenderer {
+     
+     CADisplayLink* _displayLink;
+     BOOL framePacing;
++#if !TARGET_OS_TV
++    UIWindow *_orbitExternalWindow;
++#endif
+ }
+ 
++#if !TARGET_OS_TV
++- (void)orbitUpdateExternalDisplay:(NSNotification *)notification {
++    UIScreen *external=nil;
++    if([[NSUserDefaults standardUserDefaults] boolForKey:@"OrbitExternalDisplay"]){
++        for(UIScreen *screen in UIScreen.screens)if(screen!=UIScreen.mainScreen){external=screen;break;}
++    }
++    if(external && _orbitExternalWindow.screen!=external){
++        _orbitExternalWindow.hidden=YES;
++        _orbitExternalWindow=[[UIWindow alloc] initWithFrame:external.bounds];
++        _orbitExternalWindow.screen=external;
++        UIViewController *controller=[[UIViewController alloc]init];controller.view.backgroundColor=UIColor.blackColor;
++        _orbitExternalWindow.rootViewController=controller;_orbitExternalWindow.hidden=NO;
++    }else if(!external){_orbitExternalWindow.hidden=YES;_orbitExternalWindow=nil;}
++    UIView *target=_orbitExternalWindow?_orbitExternalWindow.rootViewController.view:_view;
++    [CATransaction begin];[CATransaction setDisableActions:YES];
++    [displayLayer removeFromSuperlayer];[target.layer addSublayer:displayLayer];
++    CGSize bounds=target.bounds.size;
++    CGFloat width=MIN(bounds.width,bounds.height*_streamAspectRatio);
++    displayLayer.bounds=CGRectMake(0,0,width,width/_streamAspectRatio);
++    displayLayer.position=CGPointMake(bounds.width/2,bounds.height/2);
++    [CATransaction commit];
++    if(_displayLink){[_displayLink invalidate];_displayLink=nil;[self start];}
++}
++#endif
++
+ - (void)reinitializeDisplayLayer
+ {
+     CALayer *oldLayer = displayLayer;
+@@ -65,12 +93,15 @@ - (void)reinitializeDisplayLayer
+     
+     if (oldLayer != nil) {
+         // Switch out the old display layer with the new one
+-        [_view.layer replaceSublayer:oldLayer with:displayLayer];
++        [oldLayer.superlayer replaceSublayer:oldLayer with:displayLayer];
+     }
+     else {
+         [_view.layer addSublayer:displayLayer];
+     }
+     
++#if !TARGET_OS_TV
++    [self orbitUpdateExternalDisplay:nil];
++#endif
+     if (formatDesc != nil) {
+         CFRelease(formatDesc);
+         formatDesc = nil;
+@@ -88,6 +119,10 @@ - (id)initWithView:(StreamView*)view callbacks:(id<ConnectionCallbacks>)callback
+     
+     parameterSetBuffers = [[NSMutableArray alloc] init];
+     
++#if !TARGET_OS_TV
++    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(orbitUpdateExternalDisplay:) name:UIScreenDidConnectNotification object:nil];
++    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(orbitUpdateExternalDisplay:) name:UIScreenDidDisconnectNotification object:nil];
++#endif
+     [self reinitializeDisplayLayer];
+     
+     return self;
+@@ -101,7 +136,12 @@ - (void)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)
+ 
+ - (void)start
+ {
++#if !TARGET_OS_TV
++    UIScreen *clockScreen = _orbitExternalWindow ? _orbitExternalWindow.screen : UIScreen.mainScreen;
++    _displayLink = [clockScreen displayLinkWithTarget:self selector:@selector(displayLinkCallback:)];
++#else
+     _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayLinkCallback:)];
++#endif
+     if (@available(iOS 15.0, tvOS 15.0, *)) {
+         _displayLink.preferredFrameRateRange = CAFrameRateRangeMake(self->frameRate, self->frameRate, self->frameRate);
+     }
+@@ -143,6 +183,12 @@ - (void)displayLinkCallback:(CADisplayLink *)sender
+ - (void)stop
+ {
+     [_displayLink invalidate];
++    _displayLink = nil;
++#if !TARGET_OS_TV
++    [[NSNotificationCenter defaultCenter] removeObserver:self];
++    _orbitExternalWindow.hidden = YES;
++    _orbitExternalWindow = nil;
++#endif
+ }
+ 
+ #define NALU_START_PREFIX_SIZE 3
+diff --git a/Limelight/ViewControllers/MainFrameViewController.m b/Limelight/ViewControllers/MainFrameViewController.m
+index 169bb13ba0b45690eaaa58eef6262abc631f3321..156ffdf3450c803d24f06f7d393ccac01b4b16da 100644
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -501,7 +501,7 @@ - (void)hostLongClicked:(TemporaryHost *)host view:(UIView *)view {
+         }
+ #endif
+     }
+-    [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Test Network" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
++    [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Test Network with Moonlight" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+         [self showLoadingFrame:^{
+             dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                 // Perform the network test on a GCD worker thread. It may take a while.
+@@ -578,12 +578,6 @@ - (void) addHostClicked {
+                             }];
+                         });
+                     } else {
+-                        unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443,
+-                                                                                ML_PORT_FLAG_TCP_47984 | ML_PORT_FLAG_TCP_47989);
+-                        if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
+-                            error = [error stringByAppendingString:@"\n\nYour device's network connection is blocking Moonlight. Streaming may not work while connected to this network."];
+-                        }
+-                        
+                         UIAlertController* hostNotFoundAlert = [UIAlertController alertControllerWithTitle:@"Add Host Manually" message:error preferredStyle:UIAlertControllerStyleAlert];
+                         [Utils addHelpOptionToDialog:hostNotFoundAlert];
+                         [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+@@ -614,9 +608,15 @@ - (void) prepareToStreamApp:(TemporaryApp *)app {
+     
+     _streamConfig.frameRate = [streamSettings.framerate intValue];
+     if (@available(iOS 10.3, *)) {
+-        // Don't stream more FPS than the display can show
+-        if (_streamConfig.frameRate > [UIScreen mainScreen].maximumFramesPerSecond) {
+-            _streamConfig.frameRate = (int)[UIScreen mainScreen].maximumFramesPerSecond;
++        UIScreen *orbitTargetScreen = UIScreen.mainScreen;
++#if !TARGET_OS_TV
++        if ([[NSUserDefaults standardUserDefaults] boolForKey:@"OrbitExternalDisplay"]) {
++            for (UIScreen *candidate in UIScreen.screens) if (candidate != UIScreen.mainScreen) { orbitTargetScreen = candidate; break; }
++        }
++#endif
++        // Do not request frames faster than the selected display can present.
++        if (_streamConfig.frameRate > orbitTargetScreen.maximumFramesPerSecond) {
++            _streamConfig.frameRate = (int)orbitTargetScreen.maximumFramesPerSecond;
+             Log(LOG_W, @"Clamping FPS to maximum refresh rate: %d", _streamConfig.frameRate);
+         }
+     }
+diff --git a/Limelight/ViewControllers/SettingsViewController.m b/Limelight/ViewControllers/SettingsViewController.m
+index bbe8eb2dee87015799b0f63e21a3c5c3c3083d2d..e4e26a6cb61696dd97048ab8ed9dc23ef9e0a9be 100644
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -14,6 +14,8 @@
+ #import <AVFoundation/AVFoundation.h>
+ 
+ @implementation SettingsViewController {
++    UILabel *_externalDisplayLabel;
++    UISwitch *_externalDisplaySwitch;
+     NSInteger _bitrate;
+     NSInteger _lastSelectedResolutionIndex;
+ }
+@@ -79,6 +81,7 @@ -(void)viewDidLayoutSubviews {
+         // UIScrollViews have 2 default child views
+         // which represent the horizontal and vertical scrolling
+         // indicators. Ignore any views we don't recognize.
++        if (view == _externalDisplayLabel) continue;
+         if (![view isKindOfClass:[UILabel class]] &&
+             ![view isKindOfClass:[UISegmentedControl class]] &&
+             ![view isKindOfClass:[UISlider class]]) {
+@@ -91,7 +94,10 @@ -(void)viewDidLayoutSubviews {
+         }
+     }
+     
+-    // Add a bit of padding so the view doesn't end right at the button of the display
++    CGFloat width = CGRectGetWidth(self.scrollView.bounds);
++    _externalDisplayLabel.frame = CGRectMake(12, highestViewY + 12, MAX(0, width - 87), 44);
++    _externalDisplaySwitch.center = CGPointMake(width - 38, highestViewY + 34);
++    highestViewY += 56;
+     self.scrollView.contentSize = CGSizeMake(self.scrollView.contentSize.width,
+                                              highestViewY + 20);
+ }
+@@ -126,8 +132,22 @@ BOOL isCustomResolution(CGSize res) {
+     return YES;
+ }
+ 
++- (void)externalDisplayChanged:(UISwitch *)sender {
++    [[NSUserDefaults standardUserDefaults] setBool:sender.on forKey:@"OrbitExternalDisplay"];
++}
++
+ - (void)viewDidLoad {
+     [super viewDidLoad];
++    _externalDisplayLabel = [[UILabel alloc] init];
++    _externalDisplayLabel.text = @"Video on external display";
++    _externalDisplayLabel.textColor = UIColor.whiteColor;
++    _externalDisplayLabel.adjustsFontSizeToFitWidth = YES;
++    _externalDisplaySwitch = [[UISwitch alloc] init];
++    _externalDisplaySwitch.accessibilityLabel = _externalDisplayLabel.text;
++    _externalDisplaySwitch.on = [[NSUserDefaults standardUserDefaults] boolForKey:@"OrbitExternalDisplay"];
++    [_externalDisplaySwitch addTarget:self action:@selector(externalDisplayChanged:) forControlEvents:UIControlEventValueChanged];
++    [self.scrollView addSubview:_externalDisplayLabel];
++    [self.scrollView addSubview:_externalDisplaySwitch];
+ 
+     // Always run settings in dark mode because we want the light fonts
+     if (@available(iOS 13.0, tvOS 13.0, *)) {
+diff --git a/Limelight/ViewControllers/StreamFrameViewController.m b/Limelight/ViewControllers/StreamFrameViewController.m
+index a4c8f344868e24a47a798a9925ce887f8ef465e6..05c280e48654e37b41bae155bfe28313cdacc992 100644
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -393,7 +393,6 @@ - (void)connectionTerminated:(int)errorCode {
+     Log(LOG_I, @"Connection terminated: %d", errorCode);
+     
+     unsigned int portFlags = LiGetPortFlagsFromTerminationErrorCode(errorCode);
+-    unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
+     
+     dispatch_async(dispatch_get_main_queue(), ^{
+         // Allow the display to go to sleep now
+@@ -402,61 +401,55 @@ - (void)connectionTerminated:(int)errorCode {
+         NSString* title;
+         NSString* message;
+         
+-        if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
+-            title = @"Connection Error";
+-            message = @"Your device's network connection is blocking Moonlight. Streaming may not work while connected to this network.";
+-        }
+-        else {
+-            switch (errorCode) {
+-                case ML_ERROR_GRACEFUL_TERMINATION:
+-                    [self returnToMainFrame];
+-                    return;
+-                    
+-                case ML_ERROR_NO_VIDEO_TRAFFIC:
+-                    title = @"Connection Error";
+-                    message = @"No video received from host.";
+-                    if (portFlags != 0) {
+-                        char failingPorts[256];
+-                        LiStringifyPortFlags(portFlags, "\n", failingPorts, sizeof(failingPorts));
+-                        message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
+-                    }
+-                    break;
+-                    
+-                case ML_ERROR_NO_VIDEO_FRAME:
+-                    title = @"Connection Error";
+-                    message = @"Your network connection isn't performing well. Reduce your video bitrate setting or try a faster connection.";
+-                    break;
+-                    
+-                case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
+-                case ML_ERROR_PROTECTED_CONTENT:
+-                    title = @"Connection Error";
+-                    message = @"Something went wrong on your host PC when starting the stream.\n\nMake sure you don't have any DRM-protected content open on your host PC. You can also try restarting your host PC.\n\nIf the issue persists, try reinstalling your GPU drivers and GeForce Experience.";
+-                    break;
+-                    
+-                case ML_ERROR_FRAME_CONVERSION:
+-                    title = @"Connection Error";
+-                    message = @"The host PC reported a fatal video encoding error.\n\nTry disabling HDR mode, changing the streaming resolution, or changing your host PC's display resolution.";
+-                    break;
+-                    
+-                default:
+-                {
+-                    NSString* errorString;
+-                    if (abs(errorCode) > 1000) {
+-                        // We'll assume large errors are hex values
+-                        errorString = [NSString stringWithFormat:@"%08X", (uint32_t)errorCode];
+-                    }
+-                    else {
+-                        // Smaller values will just be printed as decimal (probably errno.h values)
+-                        errorString = [NSString stringWithFormat:@"%d", errorCode];
+-                    }
+-                    
+-                    title = @"Connection Terminated";
+-                    message = [NSString stringWithFormat: @"The connection was terminated\n\nError code: %@", errorString];
+-                    break;
++        switch (errorCode) {
++            case ML_ERROR_GRACEFUL_TERMINATION:
++                [self returnToMainFrame];
++                return;
++                
++            case ML_ERROR_NO_VIDEO_TRAFFIC:
++                title = @"Connection Error";
++                message = @"No video received from host.";
++                if (portFlags != 0) {
++                    char failingPorts[256];
++                    LiStringifyPortFlags(portFlags, "\n", failingPorts, sizeof(failingPorts));
++                    message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
+                 }
++                break;
++                
++            case ML_ERROR_NO_VIDEO_FRAME:
++                title = @"Connection Error";
++                message = @"Your network connection isn't performing well. Reduce your video bitrate setting or try a faster connection.";
++                break;
++                
++            case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
++            case ML_ERROR_PROTECTED_CONTENT:
++                title = @"Connection Error";
++                message = @"Something went wrong on your host PC when starting the stream.\n\nMake sure you don't have any DRM-protected content open on your host PC. You can also try restarting your host PC.\n\nIf the issue persists, try reinstalling your GPU drivers and GeForce Experience.";
++                break;
++                
++            case ML_ERROR_FRAME_CONVERSION:
++                title = @"Connection Error";
++                message = @"The host PC reported a fatal video encoding error.\n\nTry disabling HDR mode, changing the streaming resolution, or changing your host PC's display resolution.";
++                break;
++                
++            default:
++            {
++                NSString* errorString;
++                if (abs(errorCode) > 1000) {
++                    // We'll assume large errors are hex values
++                    errorString = [NSString stringWithFormat:@"%08X", (uint32_t)errorCode];
++                }
++                else {
++                    // Smaller values will just be printed as decimal (probably errno.h values)
++                    errorString = [NSString stringWithFormat:@"%d", errorCode];
++                }
++                
++                title = @"Connection Terminated";
++                message = [NSString stringWithFormat: @"The connection was terminated\n\nError code: %@", errorString];
++                break;
+             }
+         }
+-        
++
+         UIAlertController* conTermAlert = [UIAlertController alertControllerWithTitle:title
+                                                                               message:message
+                                                                        preferredStyle:UIAlertControllerStyleAlert];
+@@ -487,7 +480,6 @@ - (void) stageComplete:(const char*)stageName {
+ - (void) stageFailed:(const char*)stageName withError:(int)errorCode portTestFlags:(int)portTestFlags {
+     Log(LOG_I, @"Stage %s failed: %d", stageName, errorCode);
+     
+-    unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portTestFlags);
+ 
+     dispatch_async(dispatch_get_main_queue(), ^{
+         // Allow the display to go to sleep now
+@@ -499,9 +491,6 @@ - (void) stageFailed:(const char*)stageName withError:(int)errorCode portTestFla
+             LiStringifyPortFlags(portTestFlags, "\n", failingPorts, sizeof(failingPorts));
+             message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
+         }
+-        if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
+-            message = [message stringByAppendingString:@"\n\nYour device's network connection is blocking Moonlight. Streaming may not work while connected to this network."];
+-        }
+         
+         UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Connection Failed"
+                                                                        message:message
+diff --git a/Moonlight.xcodeproj/project.pbxproj b/Moonlight.xcodeproj/project.pbxproj
+index 6f055579bcabfa2b3e00153bc699787b096b9051..5f07e4246540d5a7e03e6d3011a34c3f6cedef0d 100644
+--- a/Moonlight.xcodeproj/project.pbxproj
++++ b/Moonlight.xcodeproj/project.pbxproj
+@@ -122,6 +122,7 @@
+ 		FB89463519F646E200339C8A /* MainFrameViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = FB89462519F646E200339C8A /* MainFrameViewController.m */; };
+ 		FB89463619F646E200339C8A /* StreamFrameViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = FB89462719F646E200339C8A /* StreamFrameViewController.m */; };
+ 		FB89463819F6473800339C8A /* Launch Screen.xib in Resources */ = {isa = PBXBuildFile; fileRef = FB89463719F6473800339C8A /* Launch Screen.xib */; };
++		A886314C80253D5EF0C13AF2 /* LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 72894E3678079F0B040AAE09 /* LICENSE.txt */; };
+ 		FB8946ED19F6AFE800339C8A /* libopus.a in Frameworks */ = {isa = PBXBuildFile; fileRef = FB8946EA19F6AFB800339C8A /* libopus.a */; };
+ 		FB9AFD281A7C84ED00872C98 /* HttpResponse.m in Sources */ = {isa = PBXBuildFile; fileRef = FB9AFD271A7C84ED00872C98 /* HttpResponse.m */; };
+ 		FB9AFD321A7D867C00872C98 /* AppAssetRetriever.m in Sources */ = {isa = PBXBuildFile; fileRef = FB9AFD311A7D867C00872C98 /* AppAssetRetriever.m */; };
+@@ -228,7 +229,7 @@
+ 		FB1D59961BBCCB6400F482CA /* ComputerScrollView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = ComputerScrollView.m; sourceTree = "<group>"; };
+ 		FB1D59981BBCCD7E00F482CA /* AppCollectionView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AppCollectionView.h; sourceTree = "<group>"; };
+ 		FB1D59991BBCCD7E00F482CA /* AppCollectionView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = AppCollectionView.m; sourceTree = "<group>"; };
+-		FB290CEE19B2C406004C83CF /* Moonlight.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Moonlight.app; sourceTree = BUILT_PRODUCTS_DIR; };
++		FB290CEE19B2C406004C83CF /* Moonlight.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Orbit.app; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		FB290CF119B2C406004C83CF /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+ 		FB290CF319B2C406004C83CF /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+ 		FB290CF519B2C406004C83CF /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+@@ -288,6 +289,7 @@
+ 		FB89462619F646E200339C8A /* StreamFrameViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = StreamFrameViewController.h; sourceTree = "<group>"; };
+ 		FB89462719F646E200339C8A /* StreamFrameViewController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = StreamFrameViewController.m; sourceTree = "<group>"; };
+ 		FB89463719F6473800339C8A /* Launch Screen.xib */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.xib; path = "Launch Screen.xib"; sourceTree = SOURCE_ROOT; };
++		72894E3678079F0B040AAE09 /* LICENSE.txt */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "LICENSE.txt"; sourceTree = SOURCE_ROOT; };
+ 		FB8946E519F6AFB800339C8A /* opus.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = opus.h; sourceTree = "<group>"; };
+ 		FB8946E619F6AFB800339C8A /* opus_defines.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = opus_defines.h; sourceTree = "<group>"; };
+ 		FB8946E719F6AFB800339C8A /* opus_multistream.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = opus_multistream.h; sourceTree = "<group>"; };
+@@ -463,6 +465,7 @@
+ 				FB290E7819B37D81004C83CF /* iPad.storyboard */,
+ 				FB290E7A19B38036004C83CF /* iPhone.storyboard */,
+ 				FB89463719F6473800339C8A /* Launch Screen.xib */,
++				72894E3678079F0B040AAE09 /* LICENSE.txt */,
+ 				FB290D0819B2C406004C83CF /* Images.xcassets */,
+ 				FB290D0519B2C406004C83CF /* Limelight.xcdatamodeld */,
+ 				FB1D59951BBCCB6400F482CA /* ComputerScrollView.h */,
+@@ -821,6 +824,7 @@
+ 				FB290E7B19B38036004C83CF /* iPhone.storyboard in Resources */,
+ 				FB290D0919B2C406004C83CF /* Images.xcassets in Resources */,
+ 				FB89463819F6473800339C8A /* Launch Screen.xib in Resources */,
++				A886314C80253D5EF0C13AF2 /* LICENSE.txt in Resources */,
+ 			);
+ 			runOnlyForDeploymentPostprocessing = 0;
+ 		};
+@@ -1129,7 +1133,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
++				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+ 				ONLY_ACTIVE_ARCH = YES;
+ 				SDKROOT = iphoneos;
+ 				SWIFT_OBJC_INTERFACE_HEADER_NAME = "";
+@@ -1182,7 +1186,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
++				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+ 				PROVISIONING_PROFILE = "";
+ 				SDKROOT = iphoneos;
+ 				SWIFT_OBJC_INTERFACE_HEADER_NAME = "";
+@@ -1200,7 +1204,7 @@
+ 				CODE_SIGN_IDENTITY = "iPhone Developer";
+ 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
+ 				CURRENT_PROJECT_VERSION = 1;
+-				DEVELOPMENT_TEAM = DM46QST4M7;
++				DEVELOPMENT_TEAM = "";
+ 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+ 				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
+ 				HEADER_SEARCH_PATHS = (
+@@ -1229,8 +1233,9 @@
+ 					"$(PROJECT_DIR)/libs/FFmpeg/lib/iOS-Sim",
+ 				);
+ 				MARKETING_VERSION = 9.0.2;
+-				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.Moonlight";
+-				PRODUCT_NAME = "$(TARGET_NAME)";
++				PRODUCT_BUNDLE_IDENTIFIER = "io.orbit.selfhost.ios";
++				PRODUCT_NAME = Orbit;
++				PRODUCT_MODULE_NAME = Moonlight;
+ 				PROVISIONING_PROFILE = "";
+ 				SKIP_INSTALL = NO;
+ 				SWIFT_OBJC_BRIDGING_HEADER = "Limelight/Input/Moonlight-Bridging-Header.h";
+@@ -1250,7 +1255,7 @@
+ 				CODE_SIGN_IDENTITY = "iPhone Developer";
+ 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
+ 				CURRENT_PROJECT_VERSION = 1;
+-				DEVELOPMENT_TEAM = DM46QST4M7;
++				DEVELOPMENT_TEAM = "";
+ 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+ 				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
+ 				HEADER_SEARCH_PATHS = (
+@@ -1279,8 +1284,9 @@
+ 					"$(PROJECT_DIR)/libs/FFmpeg/lib/iOS-Sim",
+ 				);
+ 				MARKETING_VERSION = 9.0.2;
+-				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.Moonlight";
+-				PRODUCT_NAME = "$(TARGET_NAME)";
++				PRODUCT_BUNDLE_IDENTIFIER = "io.orbit.selfhost.ios";
++				PRODUCT_NAME = Orbit;
++				PRODUCT_MODULE_NAME = Moonlight;
+ 				PROVISIONING_PROFILE = "";
+ 				SKIP_INSTALL = NO;
+ 				SWIFT_COMPILATION_MODE = wholemodule;
+@@ -1330,8 +1336,8 @@
+ 			isa = XCRemoteSwiftPackageReference;
+ 			repositoryURL = "https://github.com/krzyzanowskim/OpenSSL-Package.git";
+ 			requirement = {
+-				kind = upToNextMajorVersion;
+-				minimumVersion = 3.1.5004;
++				kind = revision;
++				revision = 4ac3f9a68731cb3cf736a591814bad9a7a2008c8;
+ 			};
+ 		};
+ /* End XCRemoteSwiftPackageReference section */
+diff --git a/Moonlight.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved b/Moonlight.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+index f07ba9aed4adbf1dab55a7d64104d61ab78b71b7..1ea23bed7a56d08195a301a328265fe9eb03a398 100644
+--- a/Moonlight.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
++++ b/Moonlight.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+@@ -6,10 +6,9 @@
+       "kind" : "remoteSourceControl",
+       "location" : "https://github.com/krzyzanowskim/OpenSSL-Package.git",
+       "state" : {
+-        "revision" : "b9eb055fdf73e595cb4b9f665d13dc85975bf80a",
+-        "version" : "3.3.2000"
++        "revision" : "4ac3f9a68731cb3cf736a591814bad9a7a2008c8"
+       }
+     }
+   ],
+-  "version" : 2
++  "version" : 3
+ }
+diff --git a/moonlight-common/moonlight-common.xcodeproj/project.pbxproj b/moonlight-common/moonlight-common.xcodeproj/project.pbxproj
+index 8eed6eb05ae743e6d9ed8c626da16cfed38cae60..5f4941423d53b18fe2e9314be74a213c73a48370 100644
+--- a/moonlight-common/moonlight-common.xcodeproj/project.pbxproj
++++ b/moonlight-common/moonlight-common.xcodeproj/project.pbxproj
+@@ -678,7 +678,7 @@
+ 					"moonlight-common-c/enet/include",
+ 					"../libs/**",
+ 				);
+-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
++				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+ 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+ 				ONLY_ACTIVE_ARCH = NO;
+ 				PRODUCT_NAME = "$(TARGET_NAME)";
+@@ -696,7 +696,7 @@
+ 					"moonlight-common-c/enet/include",
+ 					"../libs/**",
+ 				);
+-				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
++				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+ 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+ 				ONLY_ACTIVE_ARCH = NO;
+ 				PRODUCT_NAME = "$(TARGET_NAME)";

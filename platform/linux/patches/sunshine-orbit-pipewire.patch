@@ -1,0 +1,118 @@
+--- a/src/platform/linux/portalgrab.cpp
++++ b/src/platform/linux/portalgrab.cpp
+@@ -4,6 +4,8 @@
+  */
+ // local includes
+ #include "pipewire.cpp"
++#include <charconv>
++#include <cstdlib>
+ 
+ namespace {
+   // Portal configuration constants
+@@ -32,6 +34,25 @@
+ using namespace std::literals;
+ 
+ namespace portal {
++  // Explicit opt-in for an Orbit-owned, same-user Mutter capture session.
++  // Match the monotonically assigned object serial, never a reusable node ID.
++  static bool orbit_managed_stream(uint64_t &serial, int &width, int &height) {
++    auto parse = [](const char *key, uint64_t &out) {
++      const char *value = std::getenv(key);
++      if (!value || !*value) return false;
++      auto end = value + std::strlen(value);
++      auto result = std::from_chars(value, end, out);
++      return result.ec == std::errc{} && result.ptr == end;
++    };
++    uint64_t w = 0, h = 0;
++    if (!parse("ORBIT_PIPEWIRE_SERIAL", serial) || !serial ||
++        serial == UINT64_MAX || (serial & SPA_ID_INVALID) == SPA_ID_INVALID ||
++        !parse("ORBIT_PIPEWIRE_WIDTH", w) || !parse("ORBIT_PIPEWIRE_HEIGHT", h) ||
++        w < 320 || w > 8192 || h < 200 || h > 8192) return false;
++    width = static_cast<int>(w); height = static_cast<int>(h);
++    return true;
++  }
++
+   // Forward declarations
+   class runtime_t;
+ 
+@@ -342,12 +363,12 @@
+     }
+ 
+     std::vector<pipewire_streaminfo_t> pipewire_streams;  ///< Pipewire streams.
+-    int pipewire_fd;  ///< Pipewire fd.
++    int pipewire_fd = -1;  ///< Pipewire fd.
+ 
+   private:
+-    GDBusConnection *conn;
+-    GDBusProxy *screencast_proxy;
+-    GDBusProxy *remote_desktop_proxy;
++    GDBusConnection *conn = nullptr;
++    GDBusProxy *screencast_proxy = nullptr;
++    GDBusProxy *remote_desktop_proxy = nullptr;
+     std::string session_handle;
+ 
+     int create_portal_session(GMainLoop *loop, gchar **session_path_out, const gchar *session_token, bool use_screencast) {
+@@ -707,6 +728,22 @@
+   class portal_t: public pipewire::pipewire_display_t {
+   public:
+     int configure_stream(const std::string &display_name, int &out_pipewire_fd, uint32_t &out_pipewire_node, uint64_t &out_pipewire_object_serial [[maybe_unused]]) override {
++      if (std::getenv("ORBIT_PIPEWIRE_SERIAL")) {
++        uint64_t serial;
++        int w, h;
++        if (display_name != "Orbit GNOME" || !orbit_managed_stream(serial, w, h)) {
++          BOOST_LOG(error) << "Invalid Orbit-managed capture metadata";
++          return -1;
++        }
++        out_pipewire_fd = -1;
++        out_pipewire_node = PW_ID_ANY;
++        out_pipewire_object_serial = serial;
++        offset_x = offset_y = 0;
++        width = logical_width = env_width = env_logical_width = w;
++        height = logical_height = env_height = env_logical_height = h;
++        pipewire.set_negotiate_maxframerate(negotiate_maxframerate.load());
++        return 0;
++      }
+       // Connect DBus portal session
+       if (dbus.init() < 0) {
+         BOOST_LOG(error) << "[portalgrab] Failed to connect to dbus. portal_t setup failed.";
+@@ -820,6 +857,11 @@
+    */
+   std::vector<std::string> portal_display_names() {
+     std::vector<std::string> display_names;
++    if (std::getenv("ORBIT_PIPEWIRE_SERIAL")) {
++      uint64_t serial; int width, height;
++      if (portal::orbit_managed_stream(serial, width, height)) return {"Orbit GNOME"};
++      return {};
++    }
+     auto dbus = std::make_shared<portal::dbus_t>();
+ 
+     if (dbus->init() < 0) {
+--- a/src/platform/linux/pipewire.cpp
++++ b/src/platform/linux/pipewire.cpp
+@@ -4,6 +4,7 @@
+  */
+ // standard includes
+ #include <fstream>
++#include <cstdlib>
+ 
+ // lib includes
+ #include <gio/gio.h>
+@@ -370,7 +371,7 @@
+           result = -1;  // Mark failed so we try to connect via node id
+         }
+         // Connection via legacy (and deprecated) pipewire node id
+-        if (result < 0) {
++        if (result < 0 && !std::getenv("ORBIT_PIPEWIRE_SERIAL")) {
+           BOOST_LOG(debug) << "[pipewire] Connect PW stream - fd: "sv << fd << " node: "sv << node;
+           result = pw_stream_connect(stream_data.stream, PW_DIRECTION_INPUT, node, (enum pw_stream_flags)(PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS), params.data(), n_params);
+         }
+@@ -855,6 +856,8 @@
+       const static bool negotiate_variable_rate = kwin_version.empty() || (kwin_version[0] == 5 || (kwin_version[0] == 6 && (kwin_version[1] < 7 || (kwin_version[1] == 7 && kwin_version[2] < 80))));
+ 
+-      const AVRational fps = (negotiate_variable_rate ? AVRational {0, 1} : ::video::framerate_to_rational(config));
++      const bool orbit_fixed_rate = std::getenv("ORBIT_PIPEWIRE_SERIAL") &&
++                                    std::getenv("ORBIT_PIPEWIRE_FIXED_RATE");
++      const AVRational fps = (negotiate_variable_rate && !orbit_fixed_rate ? AVRational {0, 1} : ::video::framerate_to_rational(config));
+       if (fps.den != 1) {
+         BOOST_LOG(info) << "[pipewire] Requested frame rate: "sv << fps.num << "/"sv << fps.den << ", approx. "sv << av_q2d(fps) << " fps"sv;
+       } else if (fps.num == 0 && fps.den == 1) {

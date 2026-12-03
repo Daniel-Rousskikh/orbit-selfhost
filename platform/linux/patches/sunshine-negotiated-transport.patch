@@ -1,0 +1,258 @@
+diff --git a/src/platform/linux/pipewire.cpp b/src/platform/linux/pipewire.cpp
+index 6cfb0a0..b2c3f18 100644
+--- a/src/platform/linux/pipewire.cpp
++++ b/src/platform/linux/pipewire.cpp
+@@ -17,6 +17,7 @@
+ // local includes
+ #include "cuda.h"
+ #include "graphics.h"
++#include "pipewire_transport.h"
+ #include "src/main.h"
+ #include "src/platform/common.h"
+ #include "src/video.h"
+@@ -77,6 +78,8 @@ namespace pipewire {
+    * @brief PipeWire capture state shared with callback threads.
+    */
+   struct shared_state_t {
++    transport::state capture_transport;  ///< Actual agreed transport, never advertised capability.
++    std::atomic<bool> transport_changed {false};  ///< Encoder rebuild, not a portal disconnection.
+     std::atomic<int> negotiated_width {0};  ///< Width negotiated with PipeWire for the stream.
+     std::atomic<int> negotiated_height {0};  ///< Height negotiated with PipeWire for the stream.
+     std::atomic<int> color_primaries {0};  ///< PipeWire color-primaries metadata for the stream.
+@@ -625,6 +628,17 @@ namespace pipewire {
+         return;
+       }
+ 
++      const auto actual_transport = b->buffer->n_datas == 0 ? transport::type::unknown :
++        (b->buffer->datas[0].type == SPA_DATA_DmaBuf ? transport::type::dmabuf :
++         ((b->buffer->datas[0].type == SPA_DATA_MemPtr || b->buffer->datas[0].type == SPA_DATA_MemFd) ? transport::type::memory : transport::type::unknown));
++      if (!d->shared || !d->shared->capture_transport.accepts(actual_transport)) {
++        // Never hand a CPU pointer to an import encoder, or a DMA-BUF to an upload encoder.
++        pw_stream_queue_buffer(d->stream, b);
++        if (d->shared) d->shared->transport_changed.store(true);
++        d->frame_cv.notify_all();
++        return;
++      }
++
+       // 2. Fast Path: DMA-BUF
+       if (b->buffer->datas[0].type == SPA_DATA_DmaBuf) {
+         std::scoped_lock lock(d->frame_mutex);
+@@ -664,9 +678,15 @@ namespace pipewire {
+     static void on_param_changed(void *user_data, uint32_t id, const struct spa_pod *param) {
+       const auto d = static_cast<struct stream_data_t *>(user_data);
+ 
++      if (id != SPA_PARAM_Format) return;
+       d->current_buffer = nullptr;
+-
+-      if (param == nullptr || id != SPA_PARAM_Format) {
++      if (param == nullptr) {
++        if (d->shared) {
++          if (d->shared->capture_transport.update(transport::type::unknown)) {
++            d->shared->transport_changed.store(true);
++            d->frame_cv.notify_all();
++          }
++        }
+         return;
+       }
+       if (spa_format_parse(param, &d->format.media_type, &d->format.media_subtype) < 0) {
+@@ -694,22 +714,6 @@ namespace pipewire {
+       int physical_w = d->format.info.raw.size.width;
+       int physical_h = d->format.info.raw.size.height;
+ 
+-      if (d->shared) {
+-        int old_w = d->shared->negotiated_width.load();
+-        int old_h = d->shared->negotiated_height.load();
+-        int old_color_primaries = d->shared->color_primaries.load();
+-        int old_transfer_function = d->shared->transfer_function.load();
+-
+-        if (physical_w != old_w || physical_h != old_h) {
+-          d->shared->negotiated_width.store(physical_w);
+-          d->shared->negotiated_height.store(physical_h);
+-        }
+-
+-        if (d->format.info.raw.color_primaries != old_color_primaries || d->format.info.raw.transfer_function != old_transfer_function) {
+-          d->shared->color_primaries.store(d->format.info.raw.color_primaries);
+-          d->shared->transfer_function.store(d->format.info.raw.transfer_function);
+-        }
+-      }
+ 
+       uint64_t drm_format = 0;
+       for (const auto &fmt : format_map) {
+@@ -728,6 +732,32 @@ namespace pipewire {
+         buffer_types |= 1 << SPA_DATA_MemPtr;
+       }
+ 
++      if (d->shared) {
++        const auto negotiated_transport = (buffer_types & (1 << SPA_DATA_DmaBuf)) ? transport::type::dmabuf : transport::type::memory;
++        if (d->shared->capture_transport.update(negotiated_transport)) {
++          BOOST_LOG(info) << "[pipewire] Capture transport changed; rebuilding encoder"sv;
++          d->shared->transport_changed.store(true);
++          d->frame_cv.notify_all();
++        }
++      }
++      if (d->shared) {
++        int old_w = d->shared->negotiated_width.load();
++        int old_h = d->shared->negotiated_height.load();
++        int old_color_primaries = d->shared->color_primaries.load();
++        int old_transfer_function = d->shared->transfer_function.load();
++
++        if (physical_w != old_w || physical_h != old_h) {
++          d->shared->negotiated_width.store(physical_w);
++          d->shared->negotiated_height.store(physical_h);
++        }
++
++        if (d->format.info.raw.color_primaries != old_color_primaries || d->format.info.raw.transfer_function != old_transfer_function) {
++          d->shared->color_primaries.store(d->format.info.raw.color_primaries);
++          d->shared->transfer_function.store(d->format.info.raw.transfer_function);
++        }
++      }
++
++
+       // Ack the buffer type and metadata
+       std::array<uint8_t, SPA_POD_BUFFER_SIZE> buffer;
+       std::array<const struct spa_pod *, 3> params;
+@@ -887,6 +917,8 @@ namespace pipewire {
+         shared_state = std::make_shared<shared_state_t>();
+       } else {
+         shared_state->stream_dead.store(false);
++        shared_state->capture_transport.reset();
++        shared_state->transport_changed.store(false);
+         shared_state->negotiated_width.store(0);
+         shared_state->negotiated_height.store(0);
+         shared_state->color_primaries.store(0);
+@@ -911,12 +943,16 @@ namespace pipewire {
+       while (timeout_ms > 0) {
+         negotiated_w = shared_state->negotiated_width.load();
+         negotiated_h = shared_state->negotiated_height.load();
+-        if (negotiated_w > 0 && negotiated_h > 0) {
++        if (negotiated_w > 0 && negotiated_h > 0 && shared_state->capture_transport.negotiated() != transport::type::unknown) {
+           break;
+         }
+         std::this_thread::sleep_for(std::chrono::milliseconds(10));
+         timeout_ms -= 10;
+       }
++      if (negotiated_w <= 0 || negotiated_h <= 0 || shared_state->capture_transport.negotiated() == transport::type::unknown) {
++        BOOST_LOG(error) << "[pipewire] Capture format negotiation did not complete"sv;
++        return -1;
++      }
+       // Set width and height to the values negotiated by pipewire
+       if (negotiated_w > 0 && negotiated_h > 0 && (negotiated_w != width || negotiated_h != height)) {
+         width = negotiated_w;
+@@ -962,6 +998,7 @@ namespace pipewire {
+         auto *img_egl = static_cast<egl::img_descriptor_t *>(img_out.get());
+         img_egl->reset();
+         pipewire.fill_img(img_egl);
++        if (shared_state->stream_dead.load() || shared_state->transport_changed.load()) return platf::capture_e::reinit;
+ 
+         // Check if we got valid data (either DMA-BUF fd or memory pointer), then filter duplicates
+         if ((img_egl->sd.fds[0] >= 0 || img_egl->data != nullptr) && !is_buffer_redundant(img_egl)) {
+@@ -1021,6 +1058,8 @@ namespace pipewire {
+       bool pacing_required = pipewire.is_pacing_required(target_framerate, delay);
+ 
+       while (true) {
++        // A transport change is not a portal error or a failed max-framerate negotiation.
++        if (shared_state->transport_changed.exchange(false)) return platf::capture_e::reinit;
+         // Check if PipeWire signaled a dead stream
+         if (shared_state->stream_dead.exchange(false)) {
+           // Additional custom error-handling for subclasses on stream dead event
+@@ -1078,28 +1117,35 @@ namespace pipewire {
+      * @return Constructed AVCodec encode device object.
+      */
+     std::unique_ptr<platf::avcodec_encode_device_t> make_avcodec_encode_device(platf::pix_fmt_e pix_fmt) override {
++      const auto negotiated_transport = shared_state->capture_transport.select();
++      if (negotiated_transport == transport::type::unknown) {
++        BOOST_LOG(error) << "[pipewire] Cannot select an encoder before capture transport is negotiated"sv;
++        return nullptr;
++      }
++      [[maybe_unused]] const bool dma_buf = negotiated_transport == transport::type::dmabuf;
++
+ #ifdef SUNSHINE_BUILD_VAAPI
+       if (mem_type == platf::mem_type_e::vaapi) {
+-        return va::make_avcodec_encode_device(width, height, n_dmabuf_infos > 0);
++        return va::make_avcodec_encode_device(width, height, dma_buf);
+       }
+ #endif
+ 
+ #ifdef SUNSHINE_BUILD_VULKAN
+-      if (mem_type == platf::mem_type_e::vulkan && n_dmabuf_infos > 0) {
+-        return vk::make_avcodec_encode_device_vram(width, height, 0, 0);
++      if (mem_type == platf::mem_type_e::vulkan) {
++        return dma_buf ? vk::make_avcodec_encode_device_vram(width, height, 0, 0) : vk::make_avcodec_encode_device_ram(width, height);
+       }
+ #endif
+ 
+ #ifdef SUNSHINE_BUILD_CUDA
+       if (mem_type == platf::mem_type_e::cuda) {
+-        if (display_is_nvidia && n_dmabuf_infos > 0) {
+-          // Display GPU is NVIDIA - can use DMA-BUF directly
++        if (transport::choose_encoder(negotiated_transport, display_is_nvidia) == transport::encoder_path::gpu_import) {
++          // Both the actual negotiated transport and the display support import.
+           return cuda::make_avcodec_gl_encode_device(width, height, 0, 0);
+-        } else {
+-          // Hybrid system (Intel display + NVIDIA encode) - use memory buffer path
+-          // DMA-BUFs from Intel GPU cannot be imported into CUDA
++        } else if (negotiated_transport == transport::type::memory) {
+           return cuda::make_avcodec_encode_device(width, height, false);
+         }
++        BOOST_LOG(error) << "[pipewire] Negotiated DMA-BUF cannot be imported by this CUDA device"sv;
++        return nullptr;
+       }
+ #endif
+ 
+@@ -1294,7 +1340,7 @@ namespace pipewire {
+       std::unique_lock<std::mutex> lock(pipewire.frame_mutex());
+ 
+       bool success = pipewire.frame_cv().wait_until(lock, deadline, [&] {
+-        return pipewire.is_frame_ready() || shared_state->stream_dead.load();
++        return pipewire.is_frame_ready() || shared_state->stream_dead.load() || shared_state->transport_changed.load();
+       });
+ 
+       if (success) {
+diff --git a/src/platform/linux/pipewire_transport.h b/src/platform/linux/pipewire_transport.h
+new file mode 100644
+--- /dev/null
++++ b/src/platform/linux/pipewire_transport.h
+@@ -0,0 +1,43 @@
++/**
++ * @file src/platform/linux/pipewire_transport.h
++ * @brief Track negotiated capture transport independently of GPU capabilities.
++ * SPDX-License-Identifier: GPL-3.0-only
++ */
++#pragma once
++#include <atomic>
++
++namespace pipewire::transport {
++  enum class type { unknown, memory, dmabuf };
++  enum class encoder_path { unavailable, cpu_upload, gpu_import };
++
++  constexpr encoder_path choose_encoder(type negotiated, bool import_supported) {
++    if (negotiated == type::memory) return encoder_path::cpu_upload;
++    if (negotiated == type::dmabuf && import_supported) return encoder_path::gpu_import;
++    return encoder_path::unavailable;
++  }
++
++  // Format callbacks and capture/encoder initialization run on different threads.
++  class state {
++    std::atomic<type> negotiated_ {type::unknown};
++    std::atomic<type> selected_ {type::unknown};
++  public:
++    void reset() { negotiated_.store(type::unknown); selected_.store(type::unknown); }
++    type negotiated() const { return negotiated_.load(); }
++    bool update(type next) {
++      negotiated_.store(next);
++      auto selected = selected_.load();
++      return selected != type::unknown && selected != next;
++    }
++    type select() {
++      auto next = negotiated_.load();
++      selected_.store(next);
++      return next;
++    }
++    bool accepts(type actual) const {
++      auto agreed = negotiated_.load();
++      auto selected = selected_.load();
++      return actual != type::unknown && actual == agreed &&
++             (selected == type::unknown || selected == actual);
++    }
++  };
++}

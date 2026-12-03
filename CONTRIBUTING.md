@@ -1,0 +1,36 @@
+# Working on Orbit together
+
+Unpack the source or clone your team's copy, then create a branch for your change. Start with the component you want to modify. The host installer needs Python 3.9 or newer. The workspace CLI and upstream fetch helper use Node.js 22.13 or newer. Each native client guide lists its toolchain. The core workspace CLI has no npm installation step. Only its optional MCP adapter needs npm dependencies.
+
+## Run checks locally
+
+```sh
+python3 -m unittest discover -s tests
+(cd clients/workspace && npm ci --ignore-scripts && npm test)
+```
+
+The host tests cover pinned package checks, private host defaults, expiry and cleanup. The workspace suite covers permissions, SSH address validation, transfer boundaries and MCP, including revocation. GitHub Actions runs these checks on Linux using a read-only token. Changes to pairing or streaming also need a native build and a connection check with a host you control. Follow the [desktop](clients/moonlight/README.md), [Android](clients/android/README.md) or [iOS](clients/ios/README.md) guide.
+
+## Keep your copy shareable
+
+Commit your code, tests, notices, and dependency pins. Keep pairing identities, private keys, credentials, device logs, SSH configuration and signing profiles on your own machine. Use test accounts and synthetic hostnames in fixtures. Review the staged filenames and diff before sharing. Report a possible security defect privately to your repository maintainer and omit credentials and personal host addresses from reports.
+
+For a source release, export a reviewed commit. This includes only tracked files and leaves Git history and local state out of the archive.
+
+```sh
+git archive --format=zip --prefix=orbit/ -o ../Orbit-source.zip HEAD
+```
+
+Give contributors a new repository made from this source tree. Older Orbit workspaces contain deployment files, private development records and account-era release artifacts. Preserve attribution and update build guides when changing an upstream pin. If you distribute a binary, also supply matching corresponding source and dependency notices. For downloadable macOS binaries, sign the release build with your own Developer ID and submit that build for notarization. [Third-party notices](THIRD_PARTY_NOTICES.md) · [Apple's notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+
+## Checks for the December 2, 2026 source snapshot
+
+| Environment | Verified |
+| --- | --- |
+| Apple Silicon Mac | Built and launched the relocated desktop app. The installed Sunshine package passed SHA-256, signature and Gatekeeper checks. A fresh Orbit profile paired by PIN over loopback and listed the Desktop app using the paired identity. |
+| Android | Built the non-root debug APK, verified its signature, installed it on a clean API 36 emulator and opened manual host entry. |
+| iPhone/iPad | Built the unsigned arm64 device target with Xcode and verified the embedded license. |
+| Workspace | Ran the workspace suite with optional dependencies installed, including stdio MCP, permission revocation, scoped transfer and stream-status socket checks. The locked npm tree reported zero known advisories at the time of testing. |
+| Linux host fork | Applied the patch set twice against the pinned source and ran the C++ transport policy test. |
+
+Physical-device video, audio and input across two machines, remote VPN streaming, production code signing, and full Linux and Windows client builds are outstanding. The Mac client in the local installation is an ad-hoc-signed development build. The archive for collaborators contains source.

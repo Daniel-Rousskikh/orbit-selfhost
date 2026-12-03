@@ -1,0 +1,37 @@
+--- a/src/platform/linux/x11grab.cpp
++++ b/src/platform/linux/x11grab.cpp
+@@ -513,7 +513,7 @@
+       }
+ 
+       screen_res_t screenr {x11::rr::GetScreenResources(xdisplay.get(), xwindow)};
+-      int output = screenr->noutput;
++      int output = screenr ? screenr->noutput : 0;
+ 
+       output_info_t result;
+       bool result_found = false;
+@@ -942,7 +942,7 @@
+ 
+     auto xwindow = DefaultRootWindow(xdisplay.get());
+     screen_res_t screenr {x11::rr::GetScreenResources(xdisplay.get(), xwindow)};
+-    int output = screenr->noutput;
++    int output = screenr ? screenr->noutput : 0;
+ 
+     std::vector<std::string> names;
+     int monitor = 0;
+@@ -952,6 +952,16 @@
+         BOOST_LOG(info) << "Detected display: "sv << out_info->name << " (id: "sv << monitor++ << ")"sv << out_info->name << " connected: "sv << (out_info->connection == RR_Connected);
+         names.emplace_back(out_info->name);
+       }
++    }
++
++    // Orbit: a headless X screen can have a usable framebuffer without outputs.
++    // The initializer falls back to the full root window for this synthetic name.
++    XWindowAttributes root_attributes {};
++    if (names.empty() && x11::GetWindowAttributes(xdisplay.get(), xwindow, &root_attributes) &&
++        root_attributes.width > 0 && root_attributes.height > 0) {
++      BOOST_LOG(info) << "Orbit: using headless X11 root framebuffer "
++                     << root_attributes.width << 'x' << root_attributes.height;
++      names.emplace_back("Orbit framebuffer");
+     }
+ 
+     return names;
